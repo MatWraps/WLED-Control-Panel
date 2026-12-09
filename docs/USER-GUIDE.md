@@ -1,0 +1,514 @@
+# WLED Control Panel user guide
+
+**Version 2.0** · One control panel for every WLED controller in your home.
+
+![WLED Control Panel](promo/feature-1-overview.jpg)
+
+This guide walks you through setting up WLED Control Panel and using each part of it. You don't need to read it front to back: start with **Getting started**, then jump to whatever you want to try. The panel also explains itself as you go, with help tips and a **?** button (see [Help inside the app](#help-inside-the-app)).
+
+All screenshots were taken with the built-in fake controllers, so the house and names you see are demo data.
+
+Found a bug or have an idea? [Open an issue on GitHub](https://github.com/MatWraps/WLED-Control-Panel/issues/new/choose). Prefer to read it offline? Download the [PDF version](WLED-Panel-User-Guide.pdf).
+
+## Contents
+
+1. [What you need](#what-you-need)
+2. [Getting started](#getting-started)
+3. [Finding your way around](#finding-your-way-around)
+4. [Home](#home)
+5. [Controlling one controller](#controlling-one-controller)
+6. [Groups](#groups)
+7. [Themes](#themes)
+8. [Music](#music)
+9. [My house](#my-house)
+10. [Big show](#big-show)
+11. [Create](#create)
+12. [Map lights](#map-lights)
+13. [Schedules](#schedules)
+14. [Health](#health)
+15. [Backups](#backups)
+16. [Remote access and password](#remote-access-and-password)
+17. [Troubleshooting](#troubleshooting)
+18. [Sending feedback](#sending-feedback)
+
+---
+
+## What you need
+
+- **One or more WLED controllers** (ESP32 or ESP8266) on your home WiFi. WLED 0.14 or newer is recommended.
+- **A computer that stays on** while you want the panel's automatic features to work: a desktop PC, a laptop that doesn't sleep, a mini PC, a home server or a Raspberry Pi. It has to be on the same network as your controllers.
+- **Any web browser** to open the panel: on that computer, or on your phone, tablet or another PC on the same WiFi.
+
+The panel is a small program that runs in the background on that computer. You open it in a browser, much like your router's settings page. Your controllers keep working normally when the panel isn't running. Only the features the panel runs itself (Schedules, Big show and Music) need that computer to be on.
+
+## Getting started
+
+### 1. Install it
+
+Download the installer for your computer from the [Releases page](https://github.com/MatWraps/WLED-Control-Panel/releases/latest). Each download includes everything it needs.
+
+**Windows 10/11**
+
+1. Run `WLED-Panel-Setup-<version>.exe`.
+2. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The installer isn't code-signed yet, so Windows warns about it.
+3. Leave **Create a desktop icon** and **Start the panel when I sign in** ticked, unless you don't want them. Starting on sign-in keeps your schedules running.
+4. On the last page, tick the option to open the panel.
+
+The Start menu now has **WLED Panel**, **Stop WLED Panel** and **Uninstall**.
+
+**Mac (Apple Silicon or Intel)**
+
+1. Unzip the download. Pick `apple-silicon` for M1 and newer Macs, or `intel` for older ones.
+2. Drag **WLED Panel** to Applications and open it.
+3. The first time, macOS blocks it. Go to **System Settings > Privacy & Security** and click **Open Anyway**. When asked, **Allow** local network access, or it can't find your controllers.
+
+The app has no Dock icon. To start it automatically, add it under **System Settings > General > Login Items**.
+
+**Linux**
+
+Unpack the `linux-x64` `.tar.gz` and run `./install.sh`. This adds **WLED Panel** to the app menu.
+
+**Raspberry Pi 4/5 (64-bit OS) or a home server**
+
+Unpack the `linux-arm64` download (for a Pi) or the `linux-x64` one (for a PC server), then run `./install.sh --service`. The panel then starts with the computer and keeps running. Open it from any other device at `http://<the Pi's IP address>:8790`.
+
+**Docker or a NAS:** see the [README](https://github.com/MatWraps/WLED-Control-Panel#docker).
+
+The panel runs in the background without a window. Opening WLED Panel again just reopens it in your browser. To stop it, use **Quit** at the top of the panel (it only shows on the computer the panel runs on), or **Stop WLED Panel** in the Windows Start menu.
+
+### 2. Open it
+
+- **On the same computer:** go to <http://localhost:8790>
+- **On your phone:** go to `http://<the computer's IP address>:8790`, for example `http://192.168.1.50:8790`. You can find the computer's IP address in your router, or in the computer's network settings.
+
+**Tip for phones:** use your browser's **Add to Home Screen** (Safari: Share button; Chrome: ⋮ menu). The panel then opens full-screen like an app.
+
+<p align="center">
+  <img src="guide/phone-home.jpg" width="260" alt="The panel on a phone">
+  <img src="guide/phone-color.jpg" width="260" alt="Controlling one controller on a phone">
+</p>
+
+### 3. Find your controllers
+
+The first time the panel starts, it searches your network for WLED controllers on its own. They appear as cards within a few seconds.
+
+- To search again, for example after adding a controller, use **Find controllers** in the menu, or **+ Add > Find controllers**.
+- If a controller doesn't show up (it might be on another subnet, a VLAN or a guest network), use **+ Add > Add by IP address** and type its address, like `192.168.1.87`. You can find it in your router or in the WLED app.
+
+The panel recognizes each controller by its hardware address, so it won't show up twice if your router gives it a new IP address.
+
+**Names:** the panel uses the name you gave the controller in WLED (Config > User Interface > Server description). If that's still the default "WLED", it uses the controller's network name instead, so `wled-roof-line` becomes "Roof Line".
+
+### Where your setup is kept
+
+Your controllers, groups, house layout, schedules and backups are saved in one folder, together with a `panel.log` file:
+
+- **Windows:** `%APPDATA%\WLED Panel`
+- **Mac:** `~/Library/Application Support/WLED Panel`
+- **Linux and Raspberry Pi:** `~/.local/share/wled-panel`
+
+This folder is kept when you update, and when you uninstall (Windows asks first).
+
+**Moving from an older zip version:** the folder above is only created the first time the installed app runs.
+
+1. Open the installed app once.
+2. Stop it with **Quit**, or on Windows with **Start menu > Stop WLED Panel**.
+3. Open the folder. On Windows it is hidden: press **Win+R**, type `%APPDATA%\WLED Panel` and press Enter. On a Mac, in Finder press **Cmd+Shift+G** and enter `~/Library/Application Support/WLED Panel`.
+4. Copy everything from the old version's `data` folder into it, and replace the existing files.
+5. Open the app again.
+
+---
+
+## Finding your way around
+
+![The main menu](guide/home.jpg)
+
+The menu on the left is grouped by what you want to do. Each item has a one-line note saying what it's for.
+
+| Section | Items | Use it for |
+|---|---|---|
+| **Light it up** | Home, Themes, Music | Everyday use: on and off, colors, one-tap looks, lights that move to music |
+| **Design** | My house, Big show, Create, Map lights | Whole-house shows. You set up My house once; the rest build on it. |
+| **Automate** | Schedules | Lights on at sunset, off at bedtime |
+| **Setup & care** | Find controllers, Health, Backups, Remote access | When you add hardware or something needs fixing |
+
+On a phone, the menu becomes a bar at the bottom with Home, Themes, My house and Schedules. Everything else is under **☰ More**.
+
+At the top right of every page:
+
+- **+ Add** holds **Find controllers**, **Add by IP address** and **New group**.
+
+  ![The + Add menu](guide/add.jpg)
+
+- **?** opens the help guide (see below).
+
+The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to choose a different look, force light or dark, or turn the moving background off. This is saved per device, so your phone and PC can differ.
+
+### Help inside the app
+
+The first time you see each part of the panel, a short **tip** explains what it's for. Press **Got it** to move on, or **Hide all tips** to turn them off.
+
+![A help tip](guide/tip.jpg)
+
+The **?** button opens **What's what**, a one-page map of the panel. From there you can turn tips back on, or replay them all. Tips are remembered per browser, so everyone in the house learns at their own pace.
+
+![What's what](guide/help.jpg)
+
+---
+
+## Home
+
+Home is where most days start and end.
+
+- **Everything bar:** **All on**, **All off**, and one brightness slider for every controller at once.
+- **Select** lets you tick several cards, then switch them on or off, dim them, or make them a group in one go. Use it for a quick one-off ("just these three"). If you control the same set often, make a group instead.
+
+  ![Selecting several controllers](guide/select.jpg)
+
+- **🎨 Themes** opens ready-made looks for everything at once.
+- **Quick groups** suggests groups from words your controllers share, so every controller with "Tree" in its name can become a "Trees" group with one tap.
+- **Groups** and **Devices:** one card each. A card has an on/off switch, a brightness slider, its current colors, and a small live strip showing what the lights are doing right now. Tap a card to open its full controls.
+
+**Renaming:** tap the ✎ next to a name. By default the new name is also saved on the controller itself, so WLED's own app shows the same name. Untick that option to change the name only in the panel.
+
+---
+
+## Controlling one controller
+
+Tap any device card to open it.
+
+![A controller opened](guide/dev.jpg)
+
+At the top is a **live preview** that shows what the LEDs are doing right now, drawn to look like your real hardware (strip, bullet pixels, C9 bulbs and so on). Below it are the power switch, brightness, and **Apply to**, which lets you change all segments at once or just one.
+
+| Tab | What it does |
+|---|---|
+| **Color** | Color wheel, hex code and quick swatches for the primary, secondary and tertiary color. A white slider appears on RGBW strips. |
+| **Effects** | Effects picked for your kind of lights, then every effect on the controller (see below). |
+| **Palettes** | Every color palette on the controller. |
+| **Themes** | Ready-made looks for this one controller (see [Themes](#themes)). |
+| **Segments** | Split the strip into parts that can each do their own thing. Rename a segment, change its LED range, add or delete one, or split the strip evenly. |
+| **Device** | IP address, WLED version, LED count, chip and WiFi signal. Rename or remove the controller, set its audio role, and correct how the preview draws each LED output if it guessed wrong. |
+
+### Effects that suit your lights
+
+Not every effect looks good on every kind of light. A fire effect looks great on a dense strip and random on bulbs spaced a foot apart. At the top of the **Effects** tab, set **My lights are** to what you have:
+
+- **Permanent / soffit, bullets and bulbs**
+- **LED strip / COB (dense)**
+- **Fairy / seed lights**
+- **Matrix / panel (2D)**
+
+The panel then shows a short list of effects that suit those lights, already tuned, and says which ones to avoid. For a controller, this choice is saved and also sets the preview's look. Below the list you can fine-tune Speed and Intensity, search all effects, or tick **Sound reactive only** to see just the effects that move to music (♪ follows volume, ♫ follows frequency).
+
+![Effects tab with the LED style picker](guide/fx.jpg)
+
+![Segments tab](guide/segs.jpg)
+
+---
+
+## Groups
+
+A group lets you control several controllers as one: the roofline and gutters, or every prop in the yard.
+
+**To make one:** use **+ Add > New group** and tick the members. Or use **Select** on Home, tick the cards and press **Make group**. Or tap a **Quick groups** suggestion.
+
+Open a group like a controller. Its preview shows every member, and changes go to all of them. The **Group** tab has the group's settings:
+
+![Group settings](guide/group.jpg)
+
+- **Members:** tick or untick controllers.
+- **Sync mode:**
+  - **Panel sync** (the default): the panel sends every change to every member. Works with any mix of controllers.
+  - **WLED native sync:** pick a **Leader** and press **Turn on native sync**. The leader broadcasts what it's doing and the others follow, even when the panel is off. Best for effects that should stay in step.
+- **Audio sync:** see [Music](#music).
+- **Delete group** removes the group only. Your controllers aren't changed.
+
+---
+
+## Themes
+
+Pick **Themes** in the menu to apply a look to everything, or open the **Themes** tab on one controller or group.
+
+![Themes](guide/themes.jpg)
+
+- **Right now** shows what's in season.
+- **Categories:** holidays (Christmas alone has 9 looks), seasons, occasions (birthday, wedding, gender reveal, movie night...) and sports (every NFL, NBA, MLB and NHL team, 30 big college programs, or enter your own team colors).
+- **Search** finds any theme or team by name.
+- Each theme offers a few **one-tap looks**, with the effect, speed and intensity already tuned.
+- **🏠 Whole house** plays the theme across your whole house as a [Big show](#big-show).
+
+Effects are matched by name on each controller, so themes work across different WLED versions.
+
+---
+
+## Music
+
+There are two ways to make lights move to music.
+
+### Option A: use the computer's sound (no microphone needed)
+
+Pick **Music** in the menu (or **🖥 Use this computer's sound** in a group's Audio sync).
+
+![Music](guide/music.jpg)
+
+1. **Listen to:** a microphone or line-in on the computer, or the sound the computer is playing. For the second, Chrome or Edge asks you to share a tab or screen; tick **Share system audio**.
+   To use what the computer plays without screen sharing, pick "Stereo Mix" (Windows) or a loopback device like BlackHole (Mac) as the input.
+2. **How:**
+   - **Panel draws it** (recommended, lowest lag): the panel turns the sound into light itself and streams it to every light placed in [My house](#my-house). Pick a **Sound effect** (spectrum bars, VU meter, beat ripples, whole-house pulse, bass flash, frequency colors) and **Colors**.
+   - **WLED effects:** the sound data is sent to your controllers, and they run their own sound-reactive effects.
+3. Set **Sensitivity** (or leave **Auto gain** on) and press **Start**.
+
+**Important:** browsers only allow sound capture on the computer itself. Open the panel at `http://localhost:8790` on the panel's computer and keep that page open while it runs.
+
+### Option B: a controller with a microphone
+
+If one of your controllers has a microphone (for example an INMP441, set up in WLED under Config > Usermods > AudioReactive):
+
+1. Make a group with that controller and the ones that should follow it.
+2. Open the group, go to the **Group** tab, then **Audio sync**.
+3. Pick the controller with the mic as **Master (mic)** and press **Turn on audio sync**.
+4. Press **Pick a sound-reactive effect**, or choose one in the Effects tab with **Sound reactive only** ticked.
+
+The panel sets the master to send sound data and the others to receive it, so they all move to the same beat. The status list shows each controller's role, whether it has a mic, its input level and whether it's receiving.
+
+Requirements: every controller needs WLED's AudioReactive feature (standard in WLED 0.14+ ESP32 builds; ESP8266 controllers can only receive). All controllers need to be on the same network. Some mesh WiFi systems block this kind of traffic.
+
+---
+
+## My house
+
+**My house** is where you tell the panel where your lights physically are. You set it up once. You only need it for Big show, Create, Map lights and the whole-house Music effects. Everyday control happens on Home.
+
+![My house](guide/house.jpg)
+
+The first time you open it, the panel places every controller and segment in the yard for you, and puts rooflines on the house. The **Getting started** box on the right walks you through the rest:
+
+1. **Size the house**, or upload a photo of it. Rough is fine.
+2. **Drag each light** from the list onto the yard or photo, then stretch its ends to fit.
+3. Press **▶ Big show** to see one effect flow across the whole house.
+
+### Moving around
+
+- **Drag empty space** to orbit. **Scroll or pinch** to zoom. **Right-drag** (or Ctrl-drag) to pan.
+- **3D / Top / Front / Photo** switch the view. **Fit** shows everything.
+- The **View ▾** menu has **Go to my saved view**, **Save this view as default**, snapping moves to ½ ft, showing names, and showing where data enters (green arrows).
+- **Hide panel ⇥** gives the 3D view the full screen. You can also drag the panel's edge to resize it.
+
+### Placing lights
+
+Every **segment** is its own light in the list, so a roofline split into two segments gives you two pieces you can place separately.
+
+1. Tap a light, in the view or in **Your lights** on the right, to select it.
+2. **Drag** it around the yard. Hold **Shift**, or turn on **↕ Height**, to lift it up or down.
+3. **Drag the white handles** at the ends to stretch it.
+4. Pick its **shape**: line/run, arch, mega tree, wreath, star, matrix or single spot.
+
+More options for a selected light:
+
+- **Bend points:** a run can follow corners. Add bend points, or double-click the run. There's also a closed **rectangle** shape for window frames or a ceiling cove.
+- **Real sizes:** type a length in feet and LEDs per foot, or pick a preset (permanent lights 108 per 100 ft, C9 at 12 in, bullet pixels at 3/4/6 in, strips at 30/60/96/144 per meter).
+- **Where data enters:** turn on the green arrows in **View ▾** to see where data enters each light. Flip it if your strip is wired from the other end. For a matrix, set the start corner and wiring direction.
+- **Turning:** drag the yellow knobs, or use the 90° buttons, to turn a light or stand it up and lay it down. Flat pieces can also be laid back, like a panel on a ceiling.
+- **↺** next to any light or controller puts it back in the yard if you lose it.
+- **Tick boxes** in the list show or hide lights in the view. **Show all** and **Hide all** do every one. Hidden lights keep working.
+
+**House and yard size** and **House photo (optional)** are in the panel on the right. For the photo, a straight-on daytime picture of the front works best. Set the photo's real width in feet, switch to **Photo** view, and drag lights onto it.
+
+My house is saved on the panel, so every phone and PC sees the same layout.
+
+---
+
+## Big show
+
+![Your whole house, one big display](promo/feature-2-layout.jpg)
+
+Big show treats your whole house as one big screen. Pick **Big show** in the menu, or press **▶ Big show** in My house.
+
+![Big show](guide/show.jpg)
+
+1. Pick a source:
+   - **Built-in:** effects drawn across the house, such as rainbow sweep, color wave, candy stripes, fire, snowfall, twinkle, plasma, ripples, radar and bouncing ball. Pick **Colors** from any theme.
+   - **My effects:** animations you made in [Create](#create).
+   - **Follow a master:** whatever one controller is playing (a 2D matrix effect looks best) is stretched across all the others.
+2. Choose **Front view** (the effect plays across the front of the house) or **Top-down** (across the yard).
+3. Adjust **Speed**, **Intensity**, **Size** and **Brightness**. Changes apply live.
+4. Press **Start**.
+
+**☆ Save preset** saves the current settings, so you can play them again, or use them in a playlist or schedule.
+
+Press **Stop** (or **■ Stop big show** on Home) to end it. Your controllers go back to their own effects a few seconds later.
+
+![A Big show running, panel hidden](guide/showfront.jpg)
+
+**Good to know:** during a show, the panel draws every frame and streams it to your controllers 30 times a second (using WLED's DDP protocol). The computer running the panel has to stay on, but the browser can be closed.
+
+---
+
+## Create
+
+Pick **Create** in the menu. The 3D house becomes a canvas where you paint individual LEDs.
+
+![Create](guide/create.jpg)
+
+- **Tools:** Brush, Eraser, **Fill prop** (colors a whole light) and **Pick** (picks up a color from an LED). Choose a color and brush size.
+- **Frames:** an animation is a list of pictures. **+ Blank** or **Copy** adds a frame. Set how long each frame shows and how long it fades in from the one before.
+- **Quick start** fills in the frames for you from a pattern: chase, alternate, twinkle or wipe.
+- **Ctrl+Z** undoes, **Space** plays.
+- Tick **Show on my lights** to see your painting on the real lights while you work.
+- Name it and press **Save effect**. Play it later from **Big show > My effects**.
+
+### Library: presets, playlists and sharing
+
+The **Library** tab holds everything you've saved.
+
+![Library](guide/library.jpg)
+
+- **Presets** remember an effect with its colors, speed and intensity.
+- **Playlists** run presets one after another for set times, with loop and shuffle. Good for "play something different every 5 minutes all night".
+- **Share:** **Export everything** (or ⇪ on one item) saves a `.json` file. **Import a file** loads one from someone else. Drawings are fitted onto your house by where the LEDs sit, so they work even if your house is different.
+
+---
+
+## Map lights
+
+Placing hundreds of LEDs by hand is tedious. **Map lights** uses a camera to find where every LED really is. It's optional: dragging lights around in My house is enough for most shows. Mapping helps with shapes that are hard to drag into place, like a mega tree, a wreath or windows with many corners.
+
+Mapping takes three steps, shown at the top of the window: **Set up**, **Film the lights**, **Check and save**.
+
+### 1. Set up
+
+![Map lights, step 1](guide/map.jpg)
+
+**Before you start:**
+
+- 🌙 Wait until dusk or dark. Turn off porch and street-facing lights if you can.
+- 📐 Stand back so the whole house fits in the picture.
+- 🧱 Keep the camera still: use a tripod, or lean it on a car or fence.
+- ⏱ It takes about 20 seconds. Your lights go back to normal afterwards.
+
+Tick **Which lights to map**. Untick anything the camera can't see from where you stand, like the back yard or indoor lights. You can map those another time.
+
+Then choose **How will you film?**:
+
+- **Use this device's camera now:** easiest if the device can see the house, like a laptop or tablet on a tripod at the window. Phones only allow this on secure (https) pages or on the panel's computer itself.
+- **Record a video with my phone:** works on any phone.
+
+Press **Next**.
+
+### 2. Film the lights
+
+With **Record a video with my phone**:
+
+![Map lights, step 2](guide/map2.jpg)
+
+1. Get your phone in position outside, with the whole house in the picture.
+2. Press **▶ Play pattern**. The lights go dark and a countdown starts.
+3. Start recording **before the countdown ends**. Hold still while the lights flash: all on, then a burst of patterns, then all on again.
+4. When the lights stop flashing, stop recording and pick the video: **🎥 Record now** on a phone, or **📁 Pick a video** if you filmed on another device.
+
+Need more time to get outside? Open **Timing** and make the countdown longer. Use **Slow** for older phones or dim lights.
+
+The video stays on your device. Only the light positions are sent to the panel.
+
+### 3. Check and save
+
+The panel shows what it found. Colored dots are LEDs the camera saw, and faint dots were filled in between them. Set **how wide the lights span** (in feet) and **how high the lowest light is** off the ground so the sizes come out right, then save. Your lights appear in My house as **Camera mapped** pieces, and you can use the picture as your house photo.
+
+---
+
+## Schedules
+
+Pick **Schedules** in the menu.
+
+![Schedules](guide/sched.jpg)
+
+**First, set your time zone and location** in the **Sunrise and sunset** box. Rough coordinates are enough. Type them, press **Use my location**, or **Copy from a controller** if you already set a location in WLED. Today's sunrise and sunset times show at the top.
+
+Then press **+ New schedule**, or tap one of the **Ideas** to start from a template:
+
+- **When:** at a time, or at sunrise, sunset, dawn or dusk, with an offset ("10 minutes before sunset").
+- **Until** (optional): an end time to turn things off again ("off at 11 PM").
+- **Days:** every day or chosen days.
+- **What:** all controllers, or chosen groups and controllers.
+- **Action:** turn on (with a brightness), turn off, run a WLED preset, a Big show preset or a playlist.
+
+Each schedule has a switch to pause it, **Run now** to test it, and **Edit**. **Recent activity** at the bottom shows what ran and when.
+
+Schedules run on the panel's computer, so it has to be on, but no browser needs to be open.
+
+---
+
+## Health
+
+Pick **Health** in the menu to see how every controller is doing. A red dot next to Health means something needs a look.
+
+![Health](guide/perf.jpg)
+
+For each controller, it shows free memory, frame rate against its target, WiFi signal, power draw against WLED's power limiter, uptime and restarts, and storage, with one-hour charts. Problems are explained in plain language with a suggestion, for example that weak WiFi can make big shows and audio sync stutter.
+
+---
+
+## Backups
+
+Pick **Backups** in the menu.
+
+![Backups](guide/backup.jpg)
+
+- **+ Back up now** saves every controller's settings, saved presets and current look, plus the panel's own setup (controllers, groups, My house, effects, schedules).
+- **What changed** compares a backup with how things are now.
+- **Restore** puts back any part on any controller. Restoring settings restarts the controller, like WLED's own restore page. The panel backs up the current state first, so you can undo a restore.
+- **Automatic backups** are taken once a day, and before the panel changes a controller's settings (renaming, audio sync). The newest 40 are kept, plus any you mark **☆ Keep**.
+- **⇩** downloads a backup as a file. **Import file** loads one back in.
+
+**Tip:** take a backup before you start experimenting.
+
+---
+
+## Remote access and password
+
+Pick **Remote access** in the menu.
+
+![Remote access](guide/remote.jpg)
+
+**Please don't open a port on your router** for the panel or your controllers. To use the panel away from home, use [Tailscale](https://tailscale.com/download), which is free for personal use:
+
+1. Install Tailscale on the computer running the panel and sign in.
+2. Install the Tailscale app on your phone and sign in with the same account.
+3. Open `http://<the computer's Tailscale address>:8790`. The address appears on this page once Tailscale is running.
+
+**Password:** set a user name and password here. By default, it's only asked for from outside your home network, so people at home aren't bothered. Choose **Always** to require it everywhere.
+
+---
+
+## Troubleshooting
+
+| Problem | Try this |
+|---|---|
+| A controller doesn't appear | Use **Find controllers**. If it still doesn't show up, use **+ Add > Add by IP address**. Make sure the computer and the controller are on the same network (not a guest network). |
+| A controller shows as offline | Check it has power and WiFi. Open its IP address in a browser to check WLED itself responds. |
+| A phone can't open the panel | Use the computer's IP address, not `localhost`, and make sure the phone is on the home WiFi. On Windows, check your WiFi is set as a **Private** network: the installer only opens the firewall for private networks. On a Mac, check WLED Panel is allowed under **System Settings > Privacy & Security > Local Network**. |
+| Tips keep popping up, or I want them back | **Hide all tips** on any tip turns them off. **?** turns them back on or replays them. |
+| No sound-reactive effects are listed | The controller needs a WLED build with AudioReactive. If it has one, close the controller and open it again after a few seconds; busy controllers sometimes answer slowly. |
+| Music is laggy | Use **Panel draws it** in Music. Avoid multicast on WiFi. |
+| Music won't start | Open the panel at `http://localhost:8790` on the panel's computer itself. Browsers block sound capture from other addresses. |
+| Big show doesn't light something | Check it's placed in My house, ticked in the list, and its controller is online. |
+| Map lights finds no lights | Film at dusk or later, hold the camera still, start recording before the countdown ends, and keep recording until the flashing stops. Try **Slow** in Timing. |
+| Schedules didn't run | The panel's computer must be on and awake. Check the time zone in Schedules. |
+| Something went wrong after a change | **Backups > Restore** the last good backup. |
+
+---
+
+## Sending feedback
+
+Ideas and bug reports are very welcome. [Open an issue on GitHub](https://github.com/MatWraps/WLED-Control-Panel/issues/new/choose) and include:
+
+- What you tried to do, and what happened.
+- Anything confusing, or that took more taps than it should.
+- Features you expected and didn't find.
+- Your setup: number of controllers, WLED version, ESP32 or ESP8266, and the computer running the panel.
+- Screenshots help a lot. For crashes, the `panel.log` file from [the setup folder](#where-your-setup-is-kept) helps too.
+
+Please don't post a backup file publicly: it contains details of your home network, such as your WiFi name and controller addresses.
+
+![Everything in WLED Control Panel](promo/feature-5-everything.jpg)

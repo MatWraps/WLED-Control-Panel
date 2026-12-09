@@ -4,6 +4,8 @@ One control panel for every WLED controller on your network. It finds your contr
 
 > **Download:** grab the latest installer for Windows, Mac, Linux or Raspberry Pi from the [Releases page](../../releases/latest). Found a bug or have an idea? [Open an issue](../../issues/new/choose).
 >
+> **New here?** The [user guide](docs/USER-GUIDE.md) walks through setup and every feature, with screenshots ([PDF version](docs/WLED-Panel-User-Guide.pdf)).
+>
 > This is a community project. It is not made by or affiliated with the official [WLED](https://kno.wled.ge) project.
 
 <p align="center">
