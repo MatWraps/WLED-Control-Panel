@@ -1,0 +1,51 @@
+name: Build and publish release
+
+# Click "Run workflow" on the Actions tab to build every installer from this code
+# and publish them as a GitHub Release. Release notes come from
+# .github/release-notes/v<version>.md (version is read from package.json).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis zip
+          python3 -m pip install --user pillow
+
+      - name: Run tests
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Build installers
+        run: |
+          bash packaging/build.sh "$PWD/dist"
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          (cd dist && zip -j "WLED-Panel-Setup-$VERSION-windows.zip" "WLED-Panel-Setup-$VERSION.exe" \
+            && sha256sum WLED-Panel-Setup-$VERSION.exe WLED-Panel-Setup-$VERSION-windows.zip WLED-Panel-$VERSION-mac-*.zip wled-panel-$VERSION-linux-*.tar.gz > SHA256SUMS-$VERSION.txt)
+          ls -la dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=".github/release-notes/v$VERSION.md"
+          [ -f "$NOTES" ] || NOTES=/dev/null
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "WLED Control Panel $VERSION" \
+            --notes-file "$NOTES"
