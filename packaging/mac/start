@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts WLED Panel in the background (or opens it if it is already running), then returns.
+R="$(cd "$(dirname "$0")/../Resources" && pwd)"
+nohup "$R/node" "$R/app/packaging/launcher.js" "$@" >/dev/null 2>&1 &

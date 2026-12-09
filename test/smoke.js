@@ -1,0 +1,493 @@
+// End-to-end smoke test against fake WLED devices. Run: npm test
+const assert = require('assert');
+const os = require('os');
+const path = require('path');
+process.env.WLED_PANEL_DATA = require('fs').mkdtempSync(path.join(os.tmpdir(), 'wledpanel-'));
+const sim = require('../sim/fake-wled');
+const { server } = require('../server');
+const holidays = require('../lib/holidays');
+const { sweep } = require('../lib/discovery');
+
+const fakes = [0, 1, 2].map(i => sim.start(i, 18801 + i));
+const PORT = 18790;
+const call = async (p, method = 'GET', body) => {
+  const r = await fetch(`http://127.0.0.1:${PORT}/api/${p}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
+};
+
+(async () => {
+  await new Promise(r => server.listen(PORT, r));
+  // Manual add
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await call('devices', 'POST', { ip: `127.0.0.1:${18801 + i}` });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    ids.push(r.body.id);
+  }
+  assert.strictEqual((await call('devices', 'POST', { ip: '127.0.0.1:1' })).status, 404);
+  const listed = (await call('devices')).body;
+  assert.strictEqual(listed.length, 3);
+  // Names: Server description first, then the mDNS name, never just "WLED"
+  assert.deepStrictEqual(listed.map(d => d.name), ['Roofline', 'Mega Tree', 'Porch Arch']);
+  const { prettyMdns, pickName } = require('../lib/wled');
+  assert.strictEqual(prettyMdns('wled-a1b2c3'), null);
+  assert.strictEqual(prettyMdns('wled_garage-door.local'), 'Garage Door');
+  assert.strictEqual(prettyMdns('MegaTree'), 'MegaTree');
+  assert.strictEqual(pickName('1.2.3.4', { name: 'WLED' }, 'wled-a1b2c3'), 'WLED 1.2.3.4');
+  assert.strictEqual(pickName('1.2.3.4', { name: 'Porch' }, 'wled-x'), 'Porch');
+
+  // Full snapshot + single device control
+  const full = await call(`devices/${ids[0]}/full`);
+  assert.ok(full.body.effects.includes('Chase 3'));
+  let st = await call(`devices/${ids[0]}/state`, 'POST', { on: true, bri: 200 });
+  assert.strictEqual(st.body.bri, 200);
+
+  // Seg without id = all segments (device 0 has 2 segments)
+  st = await call(`devices/${ids[0]}/state`, 'POST', { seg: { col: [[1, 2, 3]] } });
+  assert.deepStrictEqual(st.body.seg.map(s => s.col[0]), [[1, 2, 3], [1, 2, 3]]);
+
+  // Name resolution
+  st = await call(`devices/${ids[1]}/state`, 'POST', { seg: { fxName: ['Nope', 'Twinklefox'], palName: 'Colors Only' } });
+  assert.strictEqual(st.body.seg[0].fx, sim.EFFECTS.indexOf('Twinklefox'));
+  assert.strictEqual(st.body.seg[0].pal, 5);
+
+  // Groups fan-out
+  const g = (await call('groups', 'POST', { name: 'Yard', members: ids })).body;
+  const gr = await call(`groups/${g.id}/state`, 'POST', { on: true, bri: 77, seg: { col: [[255, 0, 0], [0, 255, 0], [255, 255, 255]], fxName: 'Chase 3' } });
+  assert.ok(gr.body.results.every(r => r.ok));
+  for (const f of fakes) {
+    assert.strictEqual(f.dev.state.bri, 77);
+    assert.ok(f.dev.state.seg.every(s => s.fx === sim.EFFECTS.indexOf('Chase 3') && s.col[1][1] === 255));
+  }
+
+  // Native sync
+  await call(`groups/${g.id}/native-sync`, 'POST', { leader: ids[0], enabled: true });
+  assert.deepStrictEqual(fakes.map(f => f.dev.state.udpn.send), [true, false, false]);
+  assert.deepStrictEqual(fakes.map(f => f.dev.state.udpn.recv), [false, true, true]);
+
+  // Segment add/delete
+  st = await call(`devices/${ids[2]}/state`, 'POST', { seg: [{ id: 0, stop: 75 }, { id: 1, start: 75, stop: 150 }] });
+  assert.strictEqual(st.body.seg.length, 2);
+  st = await call(`devices/${ids[2]}/state`, 'POST', { seg: { id: 1, stop: 0 } });
+  assert.strictEqual(st.body.seg.length, 1);
+
+  // Holiday suggestions
+  const dec = holidays.suggest(new Date(2026, 11, 6));
+  assert.strictEqual(dec.holidays[0].inSeason, true);
+  assert.ok(dec.holidays.filter(h => h.inSeason).some(h => h.id === 'christmas'));
+  const jun = holidays.suggest(new Date(2026, 5, 20));
+  assert.ok(jun.holidays.filter(h => h.inSeason).map(h => h.id).includes('july4'));
+  const sug = await call('suggestions/palettes?date=2026-10-20');
+  assert.strictEqual(sug.body.holidays[0].id, 'halloween');
+
+  // Audio: master with mic sends, others receive
+  let a0 = (await call(`devices/${ids[0]}/audio`)).body;
+  assert.strictEqual(a0.supported, true); assert.strictEqual(a0.hasMic, true); assert.strictEqual(a0.role, 'off');
+  const ar = await call(`groups/${g.id}/audio`, 'POST', { master: ids[0], enabled: true });
+  assert.ok(ar.body.results.every(r => r.ok), JSON.stringify(ar.body));
+  assert.deepStrictEqual(fakes.map(f => f.dev.ar.mode), [1, 2, 2]);
+  const a1 = (await call(`devices/${ids[1]}/audio`)).body;
+  assert.strictEqual(a1.role, 'receive'); assert.strictEqual(a1.receiving, true);
+  assert.strictEqual((await call(`groups/${g.id}/audio`, 'POST', { master: 'nope', enabled: true })).status, 400);
+  await call(`groups/${g.id}/audio`, 'POST', { enabled: false });
+  assert.deepStrictEqual(fakes.map(f => f.dev.ar.mode), [0, 0, 0]);
+  // A busy controller (503) is retried, and the list isn't cached empty.
+  fakes[0].dev.busy503 = 2;
+  const afx = (await call(`devices/${ids[0]}/audio-effects`)).body;
+  assert.strictEqual(afx.source, 'fxdata', JSON.stringify(afx).slice(0, 200));
+  assert.ok(afx.list.length >= 20 && afx.list.some(e => e.kind === 'frequency'));
+  assert.strictEqual(fakes[0].dev.busy503, 0, 'retried through the busy answers');
+
+  // Live preview over SSE (upstream WebSocket)
+  const ctrl = new AbortController();
+  const r = await fetch(`http://127.0.0.1:${PORT}/api/live?ids=${ids[0]},${ids[1]}`, { signal: ctrl.signal });
+  const reader = r.body.getReader();
+  const seen = new Set(); let buf = '';
+  while (seen.size < 2) {
+    buf += new TextDecoder().decode((await reader.read()).value);
+    for (const m of buf.matchAll(/data: (.*)\n/g)) { const msg = JSON.parse(m[1]); if (msg.rgb) seen.add(msg.id + ':' + Buffer.from(msg.rgb, 'base64').length); }
+  }
+  ctrl.abort();
+  assert.deepStrictEqual([...seen].sort(), [`${ids[0]}:900`, `${ids[1]}:1800`].sort());
+
+  // Rename: panel-only, then written to the controller, then reset
+  let rn = (await call(`devices/${ids[1]}`, 'PATCH', { name: 'Big Tree', writeToDevice: false })).body;
+  assert.strictEqual(rn.name, 'Big Tree'); assert.strictEqual(rn.customName, true); assert.strictEqual(fakes[1].dev.info.name, 'WLED');
+  rn = (await call(`devices/${ids[1]}`, 'PATCH', { name: 'Mega Tree Left', writeToDevice: true })).body;
+  assert.strictEqual(rn.wroteToDevice, true); assert.strictEqual(fakes[1].dev.info.name, 'Mega Tree Left'); assert.strictEqual(rn.customName, false);
+  fakes[1].dev.info.name = 'WLED';
+  rn = (await call(`devices/${ids[1]}`, 'PATCH', { resetName: true })).body;
+  assert.strictEqual(rn.name, 'Mega Tree');
+
+  // LED hardware: types and guessed looks, plus an override
+  let hw = (await call(`devices/${ids[0]}/hardware`)).body;
+  assert.strictEqual(hw.outputs[0].typeName, 'SK6812 RGBW'); assert.strictEqual(hw.outputs[0].rgbw, true); assert.strictEqual(hw.outputs[0].style, 'strip-5050');
+  hw = (await call(`devices/${ids[1]}/hardware`)).body;
+  assert.deepStrictEqual(hw.outputs.map(o => [o.start, o.len, o.style]), [[0, 300, 'bullet'], [300, 300, 'bullet']]);
+  await call(`devices/${ids[1]}`, 'PATCH', { ledStyle: { 1: 'bulb' } });
+  hw = (await call(`devices/${ids[1]}/hardware`)).body;
+  assert.deepStrictEqual(hw.outputs.map(o => o.style), ['bullet', 'bulb']);
+  await call(`devices/${ids[1]}`, 'PATCH', { ledStyle: { 1: null } });
+  assert.strictEqual((await call(`devices/${ids[1]}/hardware`)).body.outputs[1].style, 'bullet');
+  // LED styles: permanent/soffit, fairy and matrix looks are accepted; a style pick sends name + grouping/spacing
+  await call(`devices/${ids[1]}`, 'PATCH', { ledStyle: { 0: 'puck', 1: 'fairy' } });
+  assert.deepStrictEqual((await call(`devices/${ids[1]}/hardware`)).body.outputs.map(o => o.style), ['puck', 'fairy']);
+  await call(`devices/${ids[1]}`, 'PATCH', { ledStyle: { 0: null, 1: null, 2: 'nonsense' } });
+  assert.deepStrictEqual((await call(`devices/${ids[1]}/hardware`)).body.outputs.map(o => o.style), ['bullet', 'bullet']);
+  await call(`devices/${ids[1]}/state`, 'POST', { on: true, seg: { fxName: ['Solid Pattern Tri'], palName: 'Colors Only', sx: 0, ix: 0, grp: 3, spc: 1 } });
+  const s1 = fakes[1].dev.state.seg[0];
+  assert.strictEqual(s1.fx, sim.EFFECTS.indexOf('Solid Pattern Tri')); assert.strictEqual(s1.grp, 3); assert.strictEqual(s1.spc, 1);
+
+  // Quick actions
+  const bk = (await call('bulk/state', 'POST', { ids: 'all', state: { on: false } })).body;
+  assert.strictEqual(bk.results.length, 3); assert.ok(fakes.every(f => f.dev.state.on === false));
+  await call('bulk/state', 'POST', { ids: [ids[0]], state: { on: true } });
+  assert.deepStrictEqual(fakes.map(f => f.dev.state.on), [true, false, false]);
+
+  // Layout save/load and house photo
+  assert.strictEqual((await call('layout', 'PUT', { nope: 1 })).status, 400);
+  const lay = { items: [{ id: 'a', deviceId: ids[0], segId: 0, shape: 'line', a: { x: 0, y: 10, z: 0 }, b: { x: 20, y: 10, z: 0 } }], house: { w: 40 } };
+  assert.strictEqual((await call('layout', 'PUT', lay)).status, 200);
+  assert.strictEqual((await call('layout')).body.items[0].b.x, 20);
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  let pr = await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpg });
+  assert.strictEqual(pr.status, 200);
+  pr = await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`);
+  assert.strictEqual(pr.headers.get('content-type'), 'image/jpeg'); assert.strictEqual(Buffer.from(await pr.arrayBuffer()).length, jpg.length);
+  pr = await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' });
+  assert.strictEqual(pr.status, 415);
+  await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`, { method: 'DELETE' });
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`)).status, 404);
+
+  // Layout-wide shows over DDP
+  const L3 = { items: [
+    { id: 'r', deviceId: ids[0], segId: 0, shape: 'line', a: { x: -20, y: 10, z: 0 }, b: { x: 20, y: 10, z: 0 } },
+    { id: 't', deviceId: ids[1], segId: 0, shape: 'tree', c: { x: -10, y: 0, z: 10 }, height: 16, radius: 5, strings: 16 },
+    { id: 'p', deviceId: ids[2], segId: 0, shape: 'arc', a: { x: 5, y: 0, z: 8 }, b: { x: 13, y: 0, z: 8 }, height: 6 },
+  ] };
+  await call('layout', 'PUT', L3);
+  await call('bulk/state', 'POST', { ids: 'all', state: { on: true } });
+  let sh = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', speed: 1 });
+  assert.strictEqual(sh.status, 200, JSON.stringify(sh.body));
+  assert.strictEqual(sh.body.targets.length, 3);
+  await new Promise(r => setTimeout(r, 400));
+  assert.ok(fakes.every(f => f.dev.ddpPackets > 0), 'every controller got DDP');
+  // Left end of the roofline and right end differ in color (the sweep crosses the layout)
+  const rb = fakes[0].dev.realtime.buf;
+  const segLen = fakes[0].dev.state.seg[0].stop;
+  assert.notDeepStrictEqual([...rb.subarray(0, 3)], [...rb.subarray((segLen - 1) * 3, segLen * 3)]);
+  // Live preview now shows the streamed pixels
+  assert.deepStrictEqual([...require('../sim/fake-wled').render(fakes[0].dev, Date.now()).subarray(0, 3)], [...fakes[0].dev.realtime.buf.subarray(0, 3)]);
+  // Update while running, then mirror a master: the master is not streamed to
+  assert.strictEqual((await call('show/update', 'POST', { effect: 'plasma', view: 'top' })).body.opts.effect, 'plasma');
+  sh = await call('show/start', 'POST', { source: 'master', masterId: ids[0] });
+  assert.deepStrictEqual(sh.body.targets.map(t => t.id).sort(), [ids[1], ids[2]].sort());
+  await new Promise(r => setTimeout(r, 1200));
+  assert.strictEqual((await call('show')).body.masterLive, true);
+  await call('show/stop', 'POST', {});
+  assert.strictEqual((await call('show')).body.running, false);
+  assert.strictEqual((await call('show/start', 'POST', { source: 'master' })).status, 400);
+
+  // v0.6: speed + intensity
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'sparkle', speed: 0.5, intensity: 0.9 });
+  assert.strictEqual(sh.body.opts.intensity, 0.9);
+  assert.strictEqual(sh.body.intensityLabels.sparkle, 'Density');
+  assert.strictEqual((await call('show/update', 'POST', { speed: 3, intensity: 0.1 })).body.opts.speed, 3);
+  // Studio: paint LED 0 and 5 of the roofline red then blue, save, run it as a show
+  const k0 = `${ids[0]}:0`, k5 = `${ids[0]}:5`;
+  const fxBody = { name: 'Blink', bg: [0, 0, 0], frames: [{ dur: 0.3, px: { [k0]: [255, 0, 0] } }, { dur: 0.3, fade: 0, px: { [k5]: [0, 0, 255] } }] };
+  const fx = (await call('studio/effects', 'POST', fxBody)).body;
+  assert.ok(fx.id && fx.frames.length === 2);
+  // Draft preview (unsaved) works too
+  sh = await call('show/start', 'POST', { source: 'custom', custom: fxBody, speed: 1 });
+  assert.strictEqual(sh.status, 200, JSON.stringify(sh.body));
+  sh = await call('show/start', 'POST', { source: 'custom', customId: fx.id, speed: 1, brightness: 1 });
+  assert.strictEqual(sh.body.customName, 'Blink');
+  await new Promise(r => setTimeout(r, 150));
+  let rb2 = fakes[0].dev.realtime.buf;
+  assert.deepStrictEqual([...rb2.subarray(0, 3)], [255, 0, 0], 'painted LED is red in frame 1');
+  assert.deepStrictEqual([...rb2.subarray(15, 18)], [0, 0, 0]);
+  await new Promise(r => setTimeout(r, 300));
+  rb2 = fakes[0].dev.realtime.buf;
+  assert.deepStrictEqual([...rb2.subarray(15, 18)], [0, 0, 255], 'frame 2 shows LED 5 blue');
+  // Presets + playlist
+  const p1 = (await call('studio/presets', 'POST', { name: 'Blink show', opts: { source: 'custom', customId: fx.id, speed: 1 } })).body;
+  const p2 = (await call('studio/presets', 'POST', { name: 'Slow fire', opts: { source: 'builtin', effect: 'fire', speed: 0.4, intensity: 0.8 } })).body;
+  const pl = (await call('studio/playlists', 'POST', { name: 'Evening', entries: [{ presetId: p1.id, dur: 2 }, { presetId: p2.id, dur: 2 }], loop: true })).body;
+  sh = await call('show/playlist', 'POST', { playlistId: pl.id });
+  assert.strictEqual(sh.status, 200, JSON.stringify(sh.body));
+  assert.strictEqual(sh.body.playlist.current.name, 'Blink show');
+  sh = await call('show/skip', 'POST', {});
+  assert.strictEqual(sh.body.playlist.current.name, 'Slow fire');
+  assert.strictEqual(sh.body.opts.effect, 'fire');
+  await call('show/stop', 'POST', {});
+  assert.strictEqual((await call('show')).body.playlist, null);
+  // Export / import round trip; import onto a "different house" remaps by position
+  const bundle = (await call('studio/export', 'POST', { playlists: [pl.id] })).body;
+  assert.strictEqual(bundle.type, 'wled-panel-bundle');
+  assert.strictEqual(bundle.effects.length, 1); assert.strictEqual(bundle.presets.length, 2);
+  assert.ok(bundle.effects[0].pos[k0], 'export carries LED positions');
+  const imp = (await call('studio/import', 'POST', bundle)).body;
+  assert.strictEqual(imp.playlists[0].entries[0].presetId, imp.presets[0].id, 'playlist points to imported preset');
+  assert.strictEqual(imp.presets[0].opts.customId, imp.effects[0].id);
+  const foreign = JSON.parse(JSON.stringify(bundle));
+  foreign.effects[0].frames = foreign.effects[0].frames.map(f => ({ ...f, px: Object.fromEntries(Object.entries(f.px).map(([k, v]) => ['otherhouse:' + k.split(':')[1], v])) }));
+  foreign.effects[0].pos = Object.fromEntries(Object.entries(foreign.effects[0].pos).map(([k, v]) => ['otherhouse:' + k.split(':')[1], v]));
+  const imp2 = (await call('studio/import', 'POST', foreign)).body;
+  assert.strictEqual(imp2.remapped, 1);
+  assert.deepStrictEqual(Object.keys(imp2.effects[0].frames[0].px), [k0], 'remapped to nearest local LED');
+  assert.strictEqual((await call('studio/import', 'POST', { hello: 1 })).status, 400);
+  await call(`studio/presets/${p1.id}`, 'DELETE');
+  assert.strictEqual((await call(`studio/playlists/${pl.id}`)).body.entries.length, 1, 'deleting a preset drops it from playlists');
+
+  // v0.6: schedules + sunrise/sunset
+  const scheduler = require('../lib/scheduler');
+  const { applyToDevices } = require('../server');
+  scheduler.start({ applyToDevices, show: require('../lib/show'), studio: require('../lib/studio') });
+  scheduler.stop();
+  fakes[1].dev.lt = 40.71; fakes[1].dev.ln = -74.0;
+  let ss = await call('schedules/location-from-device', 'POST', {});
+  assert.strictEqual(ss.status, 200, JSON.stringify(ss.body));
+  assert.strictEqual(ss.body.location.lat, 40.71);
+  ss = await call('schedules/settings', 'PUT', { tz: 'America/New_York' });
+  assert.strictEqual(ss.body.tz, 'America/New_York');
+  assert.strictEqual((await call('schedules/settings', 'PUT', { tz: 'Mars/Base' })).status, 400);
+  const sun = (await call('schedules/sun?days=1')).body;
+  assert.match(sun.days[0].sunset, /^1[5-9]:\d\d$/);
+  const grp = (await call('groups')).body[0];
+  const sc = (await call('schedules', 'POST', { name: 'Dusk on', start: { type: 'sunset', offset: -15 }, end: { type: 'time', time: '23:30' }, targets: { groups: [grp.id] }, action: { type: 'on', bri: 200 } })).body;
+  assert.ok(sc.next.start > Date.now() && sc.next.end > Date.now(), 'next run times computed');
+  // Fire it by checking at its computed time
+  await call('bulk/state', 'POST', { ids: grp.members, state: { on: false } });
+  scheduler.list().find(x => x.id === sc.id).lastFired = {};
+  await scheduler.check(sc.next.start + 30e3);
+  for (const m of grp.members) { const s = (await call(`devices/${m}/state`)).body; assert.strictEqual(s.on, true); assert.strictEqual(s.bri, 200); }
+  await scheduler.check(sc.next.start + 60e3); // no double fire the same day
+  assert.strictEqual(scheduler._log.filter(l => l.id === sc.id).length, 1);
+  await scheduler.check(sc.next.end + 10e3);
+  for (const m of grp.members) assert.strictEqual((await call(`devices/${m}/state`)).body.on, false);
+  // Run now + a WLED preset action + delete
+  const sc2 = (await call('schedules', 'POST', { name: 'Preset 3', start: { type: 'time', time: '07:00' }, targets: { all: true }, action: { type: 'wledPreset', ps: 3 } })).body;
+  const ran = (await call(`schedules/${sc2.id}/run`, 'POST', {})).body;
+  assert.ok(ran.ok, JSON.stringify(ran));
+  assert.strictEqual((await call(`devices/${ids[0]}/state`)).body.ps, 3);
+  await call(`schedules/${sc2.id}`, 'DELETE');
+  assert.strictEqual((await call('schedules')).body.schedules.length, 1);
+
+
+  // v0.6: backups + rollback
+  const r0 = fakes[0].dev;
+  let bkp = (await call('backups', 'POST', { label: 'Good state' })).body;
+  assert.ok(bkp.id && bkp.devices.every(d => d.ok), JSON.stringify(bk));
+  assert.strictEqual(bkp.devices.find(d => d.id === ids[0]).presetCount, 2);
+  // Mess things up: new look, presets lost, a setting changed
+  const fxBefore = r0.state.seg[0].fx, briBefore = r0.state.bri;
+  await call(`devices/${ids[0]}/state`, 'POST', { on: true, bri: 9, seg: [{ id: 0, fx: 7, col: [[0, 0, 255]] }] });
+  r0.presets = { 0: {} };
+  r0.lt = 12.5;
+  const cmp = (await call(`backups/${bkp.id}/compare?device=${ids[0]}`)).body;
+  assert.ok(cmp.settings.some(x => x.path === 'if.ntp.lt'), JSON.stringify(cmp.settings));
+  assert.deepStrictEqual(cmp.presets.removed.sort(), ['Candy cane', 'Warm white']);
+  assert.ok(cmp.look.some(x => x.path === 'bri'));
+  const rs = (await call(`backups/${bkp.id}/restore`, 'POST', { deviceIds: [ids[0]], parts: ['state', 'presets', 'cfg'] })).body;
+  assert.deepStrictEqual(rs.results[0].done, ['state', 'presets', 'cfg'], JSON.stringify(rs));
+  assert.ok(rs.results[0].rebooting);
+  assert.strictEqual(r0.state.bri, briBefore, 'brightness rolled back');
+  assert.strictEqual(r0.state.seg[0].fx, fxBefore, 'effect rolled back');
+  assert.strictEqual(r0.presets[1].n, 'Warm white', 'presets rolled back');
+  assert.notStrictEqual(r0.lt, 12.5, 'setting rolled back');
+  assert.ok(rs.undoBackupId && (await call('backups/' + rs.undoBackupId)).body.reason === 'before-restore');
+  // Auto backup before writing a name to a controller
+  // (changing audio sync earlier made one; a rename within 10 minutes of it doesn't pile up another)
+  const nBefore = (await call('backups')).body.length;
+  assert.ok((await call('backups')).body.some(m => m.reason === 'before-audio' && m.devices.some(d => d.id === ids[1] && d.ok)), 'auto backup before changing audio sync');
+  await call(`devices/${ids[1]}`, 'PATCH', { name: 'Mega Tree', writeToDevice: true });
+  assert.strictEqual((await call('backups')).body.length, nBefore);
+  // Panel restore brings back deleted schedules; download + import round trip
+  const schedCount = (await call('schedules')).body.schedules.length;
+  for (const x of (await call('schedules')).body.schedules) await call('schedules/' + x.id, 'DELETE');
+  await call(`backups/${bkp.id}/restore`, 'POST', { parts: [], panel: true });
+  assert.strictEqual((await call('schedules')).body.schedules.length, schedCount);
+  const dl = await fetch(`http://127.0.0.1:${PORT}/api/backups/${bkp.id}/download`).then(r => r.json());
+  assert.strictEqual(dl.type, 'wled-panel-backup');
+  const imported = (await call('backups/import', 'POST', dl)).body;
+  assert.ok(imported.imported && imported.id !== bkp.id);
+  await call('backups/' + imported.id, 'DELETE');
+  assert.strictEqual((await call('backups/' + imported.id)).status, 404);
+  assert.strictEqual((await call('backups/..%2F..%2Fetc')).status, 404);
+
+  // v0.6: performance
+  const perfSt = (await call('performance?refresh=1')).body;
+  const tree = perfSt.devices.find(d => d.id === ids[1]);
+  assert.strictEqual(tree.level, 'crit', JSON.stringify(tree.warnings));
+  assert.ok(tree.warnings.some(w => /memory/i.test(w.text)) && tree.warnings.some(w => /Frame rate/.test(w.text)) && tree.warnings.some(w => /WiFi/.test(w.text)));
+  assert.strictEqual(perfSt.devices[0].level, 'crit', 'worst first');
+  assert.strictEqual(perfSt.devices.find(d => d.id === ids[0]).level, 'ok');
+  assert.ok(tree.last.heap > 0 && tree.targetFps === 42);
+  // A restart shows up
+  fakes[0].dev.bootAt = Date.now() - 7200e3; await call('performance?refresh=1');
+  fakes[0].dev.bootAt = Date.now() - 5000;
+  const pf2 = (await call('performance?refresh=1')).body.devices.find(d => d.id === ids[0]);
+  assert.strictEqual(pf2.reboots.length, 1);
+  assert.ok(pf2.warnings.some(w => /Restarted/.test(w.text)));
+  require('../lib/perf').stop();
+
+
+  // v0.6: optional password (remote access)
+  const authLib = require('../lib/auth');
+  assert.ok(authLib.isLocal('192.168.1.20') && authLib.isLocal('::ffff:10.0.0.5') && !authLib.isLocal('100.101.102.103') && !authLib.isLocal('8.8.8.8'));
+  assert.strictEqual((await call('security', 'PUT', { password: 'short' })).status, 400);
+  let sec = (await call('security', 'PUT', { user: 'admin', password: 'lights-on-2026', mode: 'remote' })).body;
+  assert.strictEqual(sec.enabled, true);
+  assert.strictEqual((await call('devices')).status, 200, 'local visitors skip the password in remote mode');
+  assert.ok(!JSON.stringify((await call('schedules')).body).includes('salt'), 'hash never leaves the server');
+  await call('security', 'PUT', { mode: 'always' });
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/devices`)).status, 401);
+  const basic = p => ({ Authorization: 'Basic ' + Buffer.from(p).toString('base64') });
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/devices`, { headers: basic('admin:wrong') })).status, 401);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/devices`, { headers: basic('admin:lights-on-2026') })).status, 200);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/`, { headers: basic('admin:lights-on-2026') })).status, 200);
+  await fetch(`http://127.0.0.1:${PORT}/api/security`, { method: 'PUT', headers: { ...basic('admin:lights-on-2026'), 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: false }) });
+  assert.strictEqual((await call('devices')).status, 200);
+
+
+  // Bent runs, data direction, matrix wiring
+  const Sh = require('../public/shapes.js');
+  const bent = { shape: 'line', a: { x: 0, y: 8, z: 0 }, mid: [{ x: 10, y: 8, z: 0 }, { x: 10, y: 8, z: 6 }, { x: 0, y: 8, z: 6 }], b: { x: 0, y: 8, z: 0.01 } };
+  assert.ok(Math.abs(Sh.pathLength(bent) - 32) < 0.05);
+  const bp = Sh.ledPositions(bent, 33);
+  assert.ok(Math.abs(bp[10].x - 10) < 0.05 && Math.abs(bp[10].z) < 0.05, 'LED 10 sits on the first corner');
+  assert.deepStrictEqual(Sh.ledPositions({ ...bent, reverse: true }, 33)[0], bp[32], 'reverse = data enters at the other end');
+  const mx = { shape: 'matrix', c: { x: 0, y: 0, z: 0 }, width: 3, height: 1, cols: 4 };
+  const corner = st => (q => [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10])(Sh.ledPositions({ ...mx, start: st }, 8)[0]);
+  assert.deepStrictEqual([corner('tl'), corner('tr'), corner('bl'), corner('br')], [[-1.5, 1], [1.5, 1], [-1.5, 0], [1.5, 0]]);
+  const flat = Sh.ledPositions({ ...mx, tilt: Math.PI / 2 }, 8);
+  assert.ok(flat.every(q => Math.abs(q.y - 0.5) < 1e-6), 'a matrix laid back 90° is flat');
+  const L4 = JSON.parse(JSON.stringify(L3)); L4.items[0].mid = [{ x: 0, y: 10, z: 0 }, { x: 0, y: 2, z: 0 }];
+  await call('layout', 'PUT', L4);
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'vertical-wave' });
+  assert.strictEqual(sh.status, 200);
+  await call('show/stop', 'POST', {});
+
+
+  // PC as the audio source: WLED audio sync packets
+  process.env.WLED_AUDIO_NO_MULTICAST = '1';
+  const pca = require('../lib/pcaudio');
+  const pk = pca.packet({ raw: 120, smth: 99.5, peak: true, fft: Array.from({ length: 16 }, (_, i) => i * 20), mag: 1234, hz: 440 });
+  assert.strictEqual(pk.length, 44);
+  assert.strictEqual(pk.toString('ascii', 0, 5), '00002'); assert.strictEqual(pk[5], 0);
+  assert.strictEqual(pk.readFloatLE(12), 99.5); assert.strictEqual(pk[16], 1); assert.strictEqual(pk[18 + 15], 254, 'bands are capped at 254');
+  assert.strictEqual(pk[18 + 3], 60); assert.strictEqual(pk.readFloatLE(40), 440);
+  const udpIn = require('dgram').createSocket('udp4');
+  const got = [];
+  udpIn.on('message', m => got.push(m));
+  await new Promise(r => udpIn.bind(18990, '127.0.0.1', r));
+  assert.strictEqual((await call('pcaudio/frame', 'POST', { raw: 1 })).status, 400, 'no frames before start');
+  const pst = (await call('pcaudio/start', 'POST', { all: true, port: 18990, source: 'mic' })).body;
+  assert.ok(pst.active && pst.results.every(r => r.ok), JSON.stringify(pst));
+  assert.strictEqual(fakes[2].dev.ar.mode, 2, 'targets switched to receive');
+  assert.strictEqual(fakes[2].dev.ar.port, 18990);
+  await call('pcaudio/frame', 'POST', { raw: 200, smth: 150, peak: false, fft: new Array(16).fill(100), mag: 10, hz: 100 });
+  await new Promise(r => setTimeout(r, 200));
+  assert.ok(got.length >= 1 && got[0].length === 44 && got[0].readFloatLE(12) === 150, 'controller got an audio sync packet');
+  assert.strictEqual((await call('pcaudio')).body.receiving, true);
+  await call('pcaudio/stop', 'POST', {});
+  assert.strictEqual((await call('pcaudio')).body.active, false);
+
+  // DDP mode: the panel draws a ♪ effect from the sound and streams it; no audio sync packets go out
+  got.length = 0;
+  const ssd = (await call('show')).body;
+  assert.ok(ssd.audioEffects.includes('snd-spectrum') && ssd.effects['snd-spectrum'], 'sound effects listed');
+  const ddpSt = (await call('pcaudio/start', 'POST', { mode: 'ddp', source: 'mic' })).body;
+  assert.ok(ddpSt.active && ddpSt.mode === 'ddp' && ddpSt.multicast === false, JSON.stringify(ddpSt));
+  assert.strictEqual((await call('show/start', 'POST', { source: 'builtin', effect: 'snd-vu', brightness: 1 })).status, 200);
+  await new Promise(r => setTimeout(r, 300));
+  const dark = Buffer.from(fakes[0].dev.realtime.buf).reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 6; i++) { await call('pcaudio/frame', 'POST', { raw: 250, smth: 240, peak: i === 0, fft: new Array(16).fill(240), mag: 900, hz: 120 }); await new Promise(r => setTimeout(r, 30)); }
+  const loud = Buffer.from(fakes[0].dev.realtime.buf).reduce((a, b) => a + b, 0);
+  assert.ok(loud > dark, `loud sound lights more LEDs (${dark} -> ${loud})`);
+  assert.strictEqual((await call('show')).body.soundLive, true);
+  await new Promise(r => setTimeout(r, 150));
+  assert.strictEqual(got.length, 0, 'no audio sync packets in DDP mode');
+  await call('pcaudio/stop', 'POST', {}); await call('show/stop', 'POST', {});
+  udpIn.close();
+
+  // Sound effects still light up on a flat layout (a roofline at one height): they work along the length instead
+  {
+    const E = require('../lib/show').EFFECTS, P0 = { palette: [[255, 0, 0], [0, 255, 0]], intensity: 0.5, speed: 1 };
+    const A0 = { fft: new Array(16).fill(120), vol: 0.5, bass: 0.5, hold: 0.5, peaks: [], now: Date.now(), flat: true };
+    const lit = fx => Array.from({ length: 100 }, (_, i) => E[fx].fn(i / 99, 0, 1, P0, i, A0)).filter(c => c[0] + c[1] + c[2] > 60).length;
+    assert.ok(lit('snd-spectrum') > 80 && lit('snd-vu') > 30, 'flat layouts still react');
+  }
+
+  // Camera light mapper: coded patterns over DDP, decode a synthetic camera view, save as mMapped props
+  const mapper = require('../lib/mapper');
+  const MD = require('../public/mapdecode');
+  const ms = (await call('mapper/start', 'POST', { level: 0.5 })).body;
+  assert.ok(ms.active && ms.total > 0 && ms.bits === Math.ceil(Math.log2(ms.total + 1)), JSON.stringify(ms));
+  assert.strictEqual(ms.frames, 2 + ms.bits * 2);
+  const mD0 = ms.devices[0];
+  await call('mapper/frame', 'POST', { frame: 2 + 2 * 1 }); // bit 1, not inverted
+  await new Promise(r => setTimeout(r, 150));
+  const mRb = fakes.find(f => f.dev.info.mac === mD0.id || f.dev.info.leds.count === mD0.count).dev.realtime.buf;
+  for (let k = 0; k < 8; k++) assert.strictEqual(mRb[k * 3] > 0, ((mapper.gray(mD0.first + k) >> 1) & 1) === 1, 'LED ' + k + ' follows bit 1');
+  assert.strictEqual((await call('mapper/frame', 'POST', { frame: 999 })).status, 400);
+  const mpl = (await call('mapper/play', 'POST', { lead: 2, slot: 0.3 })).body;
+  assert.ok(mpl.timeline.patterns === ms.bits * 2 && mpl.startsAt > Date.now(), 'timed run planned');
+  // synthetic camera: each controller's LEDs on its own curve in a 900x500 picture
+  const MW = 900, MH = 500, mTruth = [];
+  ms.devices.forEach((d, di) => { for (let k = 0; k < d.count; k++) { const t = k / Math.max(1, d.count - 1); mTruth.push([60 + t * 780, 80 + di * 150 + 40 * Math.sin(t * 4 + di)]); } });
+  const mRender = f => {
+    const img = new Uint8Array(MW * MH).fill(20);
+    for (let i = 0; i < ms.total; i++) {
+      const on = f === 'on' || (f !== 'off' && (((mapper.gray(i + 1) >> f.bit) & 1) === (f.inv ? 0 : 1)));
+      if (!on) continue;
+      const [x, y] = mTruth[i];
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = Math.round(x) + dx, Y = Math.round(y) + dy; img[Y * MW + X] = Math.min(255, img[Y * MW + X] + Math.round(200 * Math.exp(-(dx * dx + dy * dy) / 2))); }
+    }
+    return img;
+  };
+  const mCam = []; for (let i = 0; i < ms.frames; i++) mCam.push(mRender(mapper.frameAt(i)));
+  const mDec = MD.decode({ w: MW, h: MH, off: mCam[0], on: mCam[1], pats: mCam.slice(2), total: ms.total, bits: ms.bits, devices: ms.devices });
+  const mErrs = mDec.points.map((p, i) => Math.hypot(p[0] - mTruth[i][0], p[1] - mTruth[i][1]));
+  assert.ok(Math.max(...mErrs) < 3, 'decoded LED positions match the camera (max error ' + Math.max(...mErrs).toFixed(2) + 'px)');
+  assert.ok(mDec.stats.every(st => st.found >= st.count * 0.8), JSON.stringify(mDec.stats));
+  const mAp = (await call('mapper/apply', 'POST', { points: mDec.points, imgW: MW, imgH: MH, span: 40, lowest: 1, devices: ms.devices })).body;
+  assert.ok(mAp.ok && mAp.ledsPlaced === ms.devices.reduce((a, d) => a + d.segs.reduce((b, sg) => b + Math.min(sg.stop, d.count) - sg.start, 0), 0), JSON.stringify(mAp));
+  const mLay = (await call('layout')).body;
+  const mMapped = mLay.items.filter(i => i.shape === 'mapped');
+  assert.ok(mMapped.length >= ms.devices.length && mMapped.every(i => i.pts.length && i.c), 'mapped props saved');
+  const mAll = mMapped.flatMap(i => require('../public/shapes').ledPositions(i, i.pts.length));
+  const mXs = mAll.map(p => p.x), mYs = mAll.map(p => p.y);
+  assert.ok(Math.abs(Math.max(...mXs) - Math.min(...mXs) - 40) < 0.5, 'span is 40 ft');
+  assert.ok(Math.abs(Math.min(...mYs) - 1) < 0.2, 'lowest light at 1 ft');
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep' });
+  assert.strictEqual(sh.status, 200, 'Big show runs on mMapped props');
+  assert.strictEqual((await call('mapper')).body.active, false, 'starting a show stops the mapper');
+  await call('show/stop', 'POST', {});
+
+  // Ready-to-go theme catalog
+  const cat = (await call('suggestions/palettes?date=2026-12-08')).body.catalog;
+  assert.ok(cat.groups.length === 4 && cat.cats.length >= 30, 'categories');
+  assert.ok(cat.themes.filter(t => t.cat === 'christmas').length >= 6, 'several Christmas themes');
+  for (const lg of ['nfl', 'nba', 'mlb', 'nhl']) assert.ok(cat.themes.filter(t => t.cat === lg).length >= 30, lg + ' teams');
+  assert.strictEqual(new Set(cat.themes.map(t => t.id)).size, cat.themes.length, 'theme ids are unique');
+  assert.ok(cat.themes.every(t => t.looks.length && t.looks.every(k => cat.looks[k]) && t.colors.every(c => c.length === 3)), 'every look exists');
+  assert.ok(cat.cats.find(c => c.id === 'christmas').inSeason && !cat.cats.find(c => c.id === 'july4').inSeason, 'seasons by date');
+  const look = cat.looks[cat.themes.find(t => t.id === 'xmas-candycane').looks[0]];
+  const ap2 = await call('bulk/state', 'POST', { ids: 'all', state: { on: true, seg: { col: [[255, 0, 0], [255, 255, 255], [255, 0, 0]], fxName: look.fx, palName: 'Colors Only', sx: look.sx, ix: look.ix } } });
+  assert.ok(ap2.body.results.every(r => r.ok), 'a look applies to everything');
+
+  // Unknown device after delete; group membership cleaned
+  await call(`devices/${ids[2]}`, 'DELETE');
+  assert.strictEqual((await call('groups')).body[0].members.length, 2);
+
+  // Sweep runs and finds nothing on a dead subnet quickly
+  const t = Date.now();
+  const hits = await sweep(['127.0.0'], { timeout: 300 });
+  assert.ok(Array.isArray(hits));
+  console.log(`sweep of 254 hosts took ${Date.now() - t}ms`);
+
+  console.log('ALL SMOKE TESTS PASSED');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <title>WLED Panel</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div>
+    <div class="grain"></div>
+  </div>
+  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><i></i><i></i><i></i></div>
+      <h1>WLED Panel</h1>
+      <button id="themePill" class="pill" title="Change theme">Theme</button>
+    </div>
+    <div class="top-actions">
+      <button id="btnLayout" class="btn ghost" title="3D layout of your property">Layout</button>
+      <button id="btnSched" class="btn ghost" title="Timers and sunrise/sunset automations">Schedules</button>
+      <button id="btnPerf" class="btn ghost" title="Memory, frame rate, WiFi and power of every controller">Health<span id="perfDot" class="dot hidden"></span></button>
+      <button id="btnBackup" class="btn ghost" title="Back up and roll back controller settings">Backups</button>
+      <button id="btnScan" class="btn ghost" title="Scan the network for WLED devices">Scan</button>
+      <button id="btnAdd" class="btn ghost" title="Add a device by IP">Add IP</button>
+      <button id="btnGroup" class="btn primary" title="Create a group of controllers">New group</button>
+      <button id="btnQuit" class="btn ghost hidden" title="Stop the panel on this computer. Schedules and shows stop until you open it again.">Quit</button>
+    </div>
+  </header>
+  <div id="scanBar" class="scanbar hidden"></div>
+
+  <main id="home">
+    <section id="quickSec">
+      <div class="quick">
+        <div class="quick-main">
+          <span class="quick-title">Everything</span>
+          <button class="btn primary" id="allOn">All on</button>
+          <button class="btn ghost" id="allOff">All off</button>
+          <input type="range" id="allBri" min="1" max="255" value="128" aria-label="Brightness for everything">
+          <button class="btn ghost" id="btnSelect" title="Pick several controllers to control or group">Select</button>
+          <button class="btn ghost" id="btnThemes" title="Ready-to-go themes for holidays, seasons, parties and your teams">🎨 Themes</button>
+          <button class="btn ghost" id="btnPcAudio" title="Use this computer's microphone or the sound it plays for sound-reactive effects">♫ PC audio</button>
+          <button class="btn ghost hidden" id="quickShow" title="A big show is streaming to your controllers">■ Stop big show</button>
+        </div>
+        <div id="quickGroups" class="quick-groups"></div>
+      </div>
+    </section>
+    <section>
+      <h2>Groups</h2>
+      <div id="groups" class="grid"></div>
+      <p id="groupsEmpty" class="empty hidden">No groups yet. Groups let you control several controllers as one.</p>
+    </section>
+    <section>
+      <h2>Devices</h2>
+      <div id="devices" class="grid"></div>
+      <p id="devicesEmpty" class="empty hidden">No WLED devices found yet. Press <b>Scan</b>, or <b>Add IP</b> if your controllers are on another subnet.</p>
+    </section>
+  </main>
+
+  <!-- Detail sheet for a device or a group -->
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <button id="sheetClose" class="icon-btn" aria-label="Back">&#8592;</button>
+        <div class="sheet-title">
+          <div class="title-row">
+            <input id="sheetName" class="title-input" aria-label="Name" readonly title="Rename">
+            <button id="sheetRename" class="icon-btn" title="Rename" aria-label="Rename" style="font-size:15px">✎</button>
+          </div>
+          <div id="sheetSub" class="sub"></div>
+        </div>
+        <label class="switch big"><input type="checkbox" id="sheetPower"><span></span></label>
+      </div>
+      <div class="preview-wrap">
+        <canvas id="bigPreview" class="big-preview" data-live-big></canvas>
+        <div class="preview-cap"><span class="live-dot"></span> Live preview <span id="previewNote" class="sub"></span></div>
+      </div>
+      <div class="row">
+        <span class="lbl">Brightness</span>
+        <input type="range" id="sheetBri" min="1" max="255">
+        <span id="sheetBriVal" class="val"></span>
+      </div>
+      <div class="row" id="segPickRow">
+        <span class="lbl">Apply to</span>
+        <select id="segPick"></select>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button data-tab="color" class="active">Color</button>
+        <button data-tab="effects">Effects</button>
+        <button data-tab="palettes">Palettes</button>
+        <button data-tab="scenes">Themes</button>
+        <button data-tab="segments" id="tabSegBtn">Segments</button>
+        <button data-tab="group" id="tabGroupBtn">Group</button>
+        <button data-tab="device" id="tabDeviceBtn">Device</button>
+      </nav>
+
+      <section class="tab" id="tab-color">
+        <div class="color-wrap">
+          <canvas id="wheel" width="260" height="260"></canvas>
+          <div class="color-side">
+            <div class="slot-pick">
+              <button data-slot="0" class="slot active"><i></i>Primary</button>
+              <button data-slot="1" class="slot"><i></i>Secondary</button>
+              <button data-slot="2" class="slot"><i></i>Tertiary</button>
+            </div>
+            <input type="text" id="hexIn" class="hex" maxlength="7" aria-label="Hex color">
+            <div class="row compact"><span class="lbl">White</span><input type="range" id="whiteIn" min="0" max="255" value="0"></div>
+            <div id="swatches" class="swatches"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab hidden" id="tab-effects">
+        <div id="fxStyleBox" class="fxs"></div>
+        <div class="row"><span class="lbl">Speed</span><input type="range" id="fxSpeed" min="0" max="255"></div>
+        <div class="row"><span class="lbl">Intensity</span><input type="range" id="fxIntensity" min="0" max="255"></div>
+        <div class="row wrap">
+          <input type="search" id="fxSearch" placeholder="Search effects" class="search" style="flex:1;min-width:180px">
+          <label class="chk"><input type="checkbox" id="fxAudioOnly"> Sound reactive only</label>
+          <div id="fxAudioNote" class="hint fx-note hidden"></div>
+        </div>
+        <div id="fxList" class="chips"></div>
+      </section>
+
+      <section class="tab hidden" id="tab-palettes">
+        <input type="search" id="palSearch" placeholder="Search palettes" class="search">
+        <div id="palList" class="chips"></div>
+      </section>
+
+      <section class="tab hidden" id="tab-scenes">
+        <div id="themeBox"></div>
+      </section>
+
+      <section class="tab hidden" id="tab-segments">
+        <div id="segList" class="seglist"></div>
+        <div class="row wrap">
+          <button id="segAdd" class="btn ghost">Add segment</button>
+          <span class="lbl">Split evenly into</span>
+          <input type="number" id="segSplitN" min="1" max="16" value="2" class="num">
+          <button id="segSplit" class="btn ghost">Split</button>
+        </div>
+      </section>
+
+      <section class="tab hidden" id="tab-group">
+        <h3>Members</h3>
+        <div id="groupMembers" class="checklist"></div>
+        <h3>Sync mode</h3>
+        <p class="hint"><b>Panel sync</b> (default): this app sends every change to all members at once. Works with any mix of controllers.<br>
+          <b>WLED native sync</b>: one leader broadcasts its state over UDP and the others follow, even when this app is closed. Best for effects that should stay in step.</p>
+        <div class="row wrap">
+          <span class="lbl">Leader</span><select id="syncLeader"></select>
+          <button id="syncOn" class="btn ghost">Turn on native sync</button>
+          <button id="syncOff" class="btn ghost">Turn off</button>
+        </div>
+        <div id="syncStatus" class="hint"></div>
+        <h3>Audio sync</h3>
+        <p class="hint">One controller with a microphone listens to the music and sends the sound data to the others, so every member's
+          sound-reactive effects move to the same beat. Needs WLED's AudioReactive feature (included in most ESP32 builds) and all controllers on the same network.</p>
+        <div class="row wrap">
+          <span class="lbl">Master (mic)</span><select id="audioMaster"></select>
+          <span class="lbl" style="min-width:auto">Port</span><input type="number" id="audioPort" class="num" value="11988" min="1024" max="65535" style="width:90px">
+        </div>
+        <div class="row wrap">
+          <button id="audioOn" class="btn primary">Turn on audio sync</button>
+          <button id="audioOff" class="btn ghost">Turn off</button>
+          <button id="audioFx" class="btn ghost">Pick a sound-reactive effect</button>
+          <button id="audioPc" class="btn ghost" title="No mic on a controller? Use this computer's sound instead">🖥 Use this computer's sound</button>
+        </div>
+        <div id="audioStatus" class="audio-status"></div>
+        <h3>Danger zone</h3>
+        <button id="groupDelete" class="btn danger">Delete group</button>
+      </section>
+
+      <section class="tab hidden" id="tab-device">
+        <dl id="devInfo" class="info"></dl>
+        <div class="row"><button id="devRename" class="btn ghost">Rename controller</button></div>
+        <h3>LED hardware</h3>
+        <p class="hint">Read from the controller's LED settings. The preview draws each output to look like this hardware. Change the look if the guess is wrong.</p>
+        <div id="devHw" class="audio-status"></div>
+        <h3>Audio</h3>
+        <div id="devAudio" class="audio-status"></div>
+        <div class="row wrap" id="devAudioCtl">
+          <span class="lbl">Audio role</span>
+          <select id="devAudioRole">
+            <option value="off">Off (use own mic if it has one)</option>
+            <option value="send">Master: send sound to others</option>
+            <option value="receive">Follower: receive sound</option>
+          </select>
+          <button id="devAudioApply" class="btn ghost">Apply</button>
+        </div>
+        <div class="row wrap">
+          <a id="devOpen" class="btn ghost" target="_blank" rel="noopener">Open WLED web UI</a>
+          <button id="devDelete" class="btn danger">Remove from panel</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Simple dialog used for add-IP and new-group -->
+  <dialog id="dlg">
+    <form method="dialog" id="dlgForm">
+      <h3 id="dlgTitle"></h3>
+      <div id="dlgBody"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="ok" class="btn primary" id="dlgOk">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="themeDlg">
+    <form method="dialog">
+      <h3>Look and feel</h3>
+      <label class="field">Theme<select id="themeSel"></select></label>
+      <label class="field">Light or dark
+        <select id="modeSel">
+          <option value="auto">Automatic (light by day, dark at night)</option>
+          <option value="light">Always light</option>
+          <option value="dark">Always dark</option>
+        </select>
+      </label>
+      <label class="field">Background animation
+        <select id="motionSel">
+          <option value="on">On</option>
+          <option value="off">Off (saves battery)</option>
+        </select>
+      </label>
+      <p class="hint">Automatic picks the holiday when one is close (Christmas, Halloween, 4th of July and more), otherwise the season. These settings are saved on this device only.</p>
+      <div class="dlg-actions"><button value="ok" class="btn primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- 3D property layout -->
+  <div id="layoutView" class="layout-view hidden">
+    <div class="layout-bar">
+      <button id="layoutClose" class="icon-btn" aria-label="Back">&#8592;</button>
+      <b>My house</b>
+      <span id="layoutSaved" class="sub"></span>
+      <span style="flex:1"></span>
+      <button id="lvShow" class="btn primary" title="Run one big effect across every prop in the layout">▶ Big show</button>
+      <button id="lvStudio" class="btn ghost lv-tool" title="Paint your own effects LED by LED, presets and playlists">🎨 Create</button>
+      <button id="lvMap" class="btn ghost lv-tool" title="Film the house while the lights flash patterns, and every LED is placed where it really is">📷 Map lights</button>
+      <div class="seg-toggle lv-cams" title="Camera angle (only changes how you look at the yard)">
+        <button id="lv3d">3D</button><button id="lvTop">Top</button><button id="lvFront">Front</button><button id="lvPhoto">Photo</button>
+      </div>
+      <button id="lvFit" class="btn ghost" title="Zoom so everything fits">⛶ Fit</button>
+      <button id="lvHeight" class="btn ghost" title="Height mode: drag props up and down instead of across the yard">↕ Height</button>
+      <div class="menu-wrap">
+        <button id="lvMore" class="btn ghost" aria-haspopup="true" title="More view options">View ▾</button>
+        <div id="lvMoreMenu" class="pop-menu hidden">
+          <button id="lvHome" class="pop-item" title="Go to your default view">⌂ Go to my saved view</button>
+          <button id="lvSetHome" class="pop-item" title="Save the current view as the default">📌 Save this view as default</button>
+          <label class="chk pop-item"><input type="checkbox" id="lvSnap" checked> Snap moves to ½ ft</label>
+          <label class="chk pop-item"><input type="checkbox" id="lvLabels" checked> Show names</label>
+          <label class="chk pop-item" title="Show where data enters every prop"><input type="checkbox" id="lvData"> Show where data enters (green arrows)</label>
+        </div>
+      </div>
+      <button id="lvSide" class="btn ghost">Hide panel ⇥</button>
+    </div>
+    <div class="layout-body">
+      <div class="canvas-wrap">
+        <canvas id="layoutCanvas"></canvas>
+        <div id="showPanel" class="show-panel hidden">
+          <div class="show-head"><b>Big show</b><span id="showState" class="badge">Stopped</span><button id="showHide" class="icon-btn" aria-label="Hide">×</button></div>
+          <p class="hint">One effect across your whole layout. Each controller gets the part of the picture where its props are.</p>
+          <div class="seg-toggle" id="showSource">
+            <button data-v="builtin" class="active">Built-in</button>
+            <button data-v="custom">My effects</button>
+            <button data-v="master">Follow a master</button>
+          </div>
+          <label class="field hidden" id="showCustomRow">Your effect<select id="showCustom"></select>
+            <span class="hint">Make and save effects in 🎨 Create.</span></label>
+          <label class="field" id="showFxRow">Effect<select id="showFx"></select></label>
+          <label class="field hidden" id="showMasterRow">Master controller<select id="showMaster"></select>
+            <span class="hint">Play any effect on the master (a 2D matrix effect works best). The panel stretches its live picture across the other props.</span></label>
+          <label class="field" id="showPalRow">Colors<select id="showPal"></select></label>
+          <div class="seg-toggle" id="showView">
+            <button data-v="front" class="active">Front view</button>
+            <button data-v="top">Top-down (yard)</button>
+          </div>
+          <div class="lrow"><span>Speed <b id="showSpeedVal" class="val"></b></span><span class="tiny">slow</span><input type="range" id="showSpeed" min="0.05" max="4" step="0.05" value="1"><span class="tiny">fast</span><button id="showSpeedReset" class="btn ghost xs" title="Back to normal speed">1x</button></div>
+          <div class="lrow" id="showIntRow"><span><span id="showIntName">Intensity</span> <b id="showIntVal" class="val"></b></span><input type="range" id="showInt" min="0" max="1" step="0.01" value="0.5"></div>
+          <div class="lrow" id="showScaleRow"><span>Size <b id="showScaleVal" class="val"></b></span><input type="range" id="showScale" min="0.2" max="5" step="0.05" value="1"></div>
+          <div class="lrow"><span>Brightness <b id="showBriVal" class="val"></b></span><input type="range" id="showBri" min="0.05" max="1" step="0.01" value="0.8"></div>
+          <div class="lrow"><button id="showStart" class="btn primary">Start</button><button id="showStop" class="btn ghost">Stop</button><button id="showSkip" class="btn ghost hidden">Next ⏭</button><button id="showSavePreset" class="btn ghost" title="Save these settings as a preset">☆ Save preset</button></div>
+          <div id="showInfo" class="hint"></div>
+        </div>
+      </div>
+ <div id="studioPanel" class="show-panel studio-panel hidden">
+          <div class="show-head"><b>🎨 Create</b><span id="stuState" class="badge">Draft</span><button id="stuHide" class="icon-btn" aria-label="Close">×</button></div>
+          <div class="seg-toggle" id="stuTabs">
+            <button data-v="paint" class="active">Paint</button>
+            <button data-v="library">Library</button>
+          </div>
+          <div id="stuPaint"></div>
+          <div id="stuLibrary" class="hidden"></div>
+        </div>
+      <div id="sideGrip" class="side-grip" title="Drag to resize"></div>
+      <aside class="layout-side">
+        <div id="layoutInspector"></div>
+        <h3 class="llist-title">Your lights</h3>
+        <p class="hint">Each controller (⌁) and the lights it drives. Drag a light onto the yard, or tap it to select it. The checkbox hides it from view.</p>
+        <div id="layoutList"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Schedules -->
+  <div id="schedView" class="sched-view hidden">
+    <div class="sched-inner">
+      <div class="sched-head"><button id="schedClose" class="icon-btn" aria-label="Back">&#8592;</button>
+        <div class="seg-toggle tools-tabs" id="toolsTabs"><button data-v="sched" class="active">⏰ Schedules</button><button data-v="perf">📈 Performance</button><button data-v="backup">🛟 Backups</button><button data-v="remote">🔒 Remote access</button></div>
+        <span class="grow"></span><span id="schedClock" class="hint"></span></div>
+      <section id="tabSched">
+        <div class="sched-title"><h2>Schedules</h2><span class="grow"></span><button id="schedNew" class="btn primary">+ New schedule</button></div>
+        <div id="schedLoc" class="card sched-card"></div>
+        <div id="schedTemplates" class="sched-templates"></div>
+        <div id="schedList"></div>
+        <h3 class="sched-sub">Recent activity</h3>
+        <div id="schedLog" class="hint"></div>
+      </section>
+      <section id="tabPerf" class="hidden">
+        <div class="sched-title"><h2>Performance</h2><span id="perfSummary" class="hint"></span><span class="grow"></span><button id="perfRefresh" class="btn ghost">↻ Refresh</button></div>
+        <p class="hint">Live health of every controller, updated every few seconds. Charts cover up to the last hour while the panel is running.</p>
+        <div id="perfList" class="perf-grid"></div>
+      </section>
+      <section id="tabBackup" class="hidden">
+        <div class="sched-title"><h2>Backups</h2><span class="grow"></span><button id="bkImport" class="btn ghost">⇩ Import file</button><button id="bkNew" class="btn primary">+ Back up now</button></div>
+        <p class="hint">A backup saves every controller's settings, its saved presets and what it is showing, plus the panel's own setup (groups, layout, your effects, schedules). Restore any of it if a change goes wrong. The panel also backs up a controller automatically before it changes that controller's settings, and once a day.</p>
+        <input type="file" id="bkFile" accept=".json,application/json" class="hidden">
+        <div id="bkList"></div>
+      </section>
+      <section id="tabRemote" class="hidden">
+        <div class="sched-title"><h2>Control it when you're away</h2></div>
+        <div id="remoteBody"></div>
+      </section>
+    </div>
+  </div>
+  <dialog id="schedDlg" class="wide-dlg">
+    <form method="dialog" id="schedForm">
+      <h3 id="schedDlgTitle">New schedule</h3>
+      <div id="schedDlgBody"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="selBar" class="selbar hidden">
+    <span id="selCount">0 selected</span>
+    <button class="btn ghost" id="selAll">Select all</button>
+    <button class="btn ghost" id="selOn">On</button>
+    <button class="btn ghost" id="selOff">Off</button>
+    <input type="range" id="selBri" min="1" max="255" value="128" aria-label="Brightness for selected">
+    <button class="btn primary" id="selGroup">Make group</button>
+    <button class="btn ghost" id="selDone">Done</button>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="theme.js"></script>
+  <script src="app.js"></script>
+  <script src="ledstyles.js"></script>
+  <script src="shapes.js"></script>
+  <script src="layout.js"></script>
+  <script src="studio.js"></script>
+  <script src="schedule.js"></script>
+  <script src="tools.js"></script>
+  <script src="pcaudio.js"></script>
+  <script src="themelib.js"></script>
+  <script src="mapdecode.js"></script>
+  <script src="mapper.js"></script>
+  <script src="nav.js"></script>
+  <script src="tips.js"></script>
+</body>
+</html>

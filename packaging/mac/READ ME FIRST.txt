@@ -1,0 +1,21 @@
+WLED Panel for Mac
+
+1. Drag "WLED Panel" into your Applications folder.
+2. Double-click it. The panel opens in your web browser at http://localhost:8790.
+
+The first time, macOS may say it cannot check the app for malicious software, because this
+test version is not signed by Apple yet. To open it anyway:
+  - Click Done (or OK) on that message.
+  - Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to WLED Panel.
+  - Double-click the app again and choose Open.
+If macOS asks whether WLED Panel may find devices on your local network, click Allow.
+Without that it cannot find or control your lights.
+
+The panel runs in the background with no window or Dock icon. Double-click the app again to
+reopen the panel in your browser. To stop it, click Quit at the top of the panel.
+
+To start it automatically when you log in (keeps schedules running):
+System Settings > General > Login Items > click + and pick WLED Panel.
+
+Your settings, layout and backups are kept in ~/Library/Application Support/WLED Panel
+and stay there when you update or delete the app.

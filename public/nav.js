@@ -1,0 +1,201 @@
+// Main navigation (v1.1): a sidebar grouped by what you want to do, with a one-line "why"
+// under every item. On phones it becomes a bottom bar plus a "More" drawer.
+// It drives the existing views through their own buttons, so every feature keeps working
+// the same way it did before; only how you get there changed.
+(() => {
+  const $ = s => document.querySelector(s);
+  const visible = n => !!n && n.getClientRects().length > 0;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const click = s => $(s)?.click();
+
+  const SECTIONS = [
+    ['Light it up', [
+      ['home', '🏠', 'Home', 'On/off, brightness, colors'],
+      ['themes', '🎨', 'Themes', 'One-tap holiday and team looks'],
+      ['music', '♫', 'Music', 'Lights react to sound'],
+    ]],
+    ['Design', [
+      ['house', '🏡', 'My house', 'Place lights in 3D (set up once)'],
+      ['show', '▶', 'Big show', 'One effect across the house'],
+      ['create', '🖌', 'Create', 'Paint your own effects'],
+      ['map', '📷', 'Map lights', 'Use a camera to place LEDs'],
+    ]],
+    ['Automate', [
+      ['sched', '⏰', 'Schedules', 'On at sunset, off at bedtime'],
+    ]],
+    ['Setup & care', [
+      ['scan', '📡', 'Find controllers', 'Scan the network for WLED'],
+      ['perf', '📈', 'Health', 'WiFi, memory and power'],
+      ['backup', '🛟', 'Backups', 'Save and roll back settings'],
+      ['remote', '🔒', 'Remote access', 'Use it away from home'],
+    ]],
+  ];
+  const TITLES = Object.fromEntries(SECTIONS.flatMap(([, items]) => items.map(([k, , t]) => [k, t])));
+  const BOTTOM = ['home', 'themes', 'house', 'sched'];
+
+  const layoutOpen = () => visible($('#layoutView'));
+  const toolsOpen = () => visible($('#schedView'));
+  const sheetOpen = () => visible($('#sheet'));
+
+  async function closeOverlays({ keepLayout = false } = {}) {
+    if (sheetOpen()) click('#sheetClose');
+    if (toolsOpen()) click('#schedClose');
+    if (!keepLayout && layoutOpen()) click('#layoutClose');
+    document.querySelectorAll('dialog[open]').forEach(d => { if (d.id !== 'helpDlg') d.close?.(); });
+  }
+  async function ensureLayout() {
+    await closeOverlays({ keepLayout: true });
+    if (!layoutOpen()) {
+      click('#btnLayout');
+      for (let i = 0; i < 40 && !layoutOpen(); i++) await wait(100);
+    }
+  }
+  async function openTools(tab) {
+    await closeOverlays();
+    click('#btnSched');
+    await wait(30);
+    click(`#toolsTabs button[data-v="${tab}"]`);
+  }
+
+  const ACTIONS = {
+    home: () => closeOverlays(),
+    themes: async () => { await closeOverlays(); click('#btnThemes'); },
+    music: async () => { await closeOverlays(); click('#btnPcAudio'); },
+    house: async () => {
+      await ensureLayout();
+      if (!$('#showPanel').classList.contains('hidden')) $('#showPanel').classList.add('hidden');
+      if (!$('#studioPanel').classList.contains('hidden')) click('#stuHide');
+    },
+    show: async () => { await ensureLayout(); if ($('#showPanel').classList.contains('hidden')) click('#lvShow'); },
+    create: async () => { await ensureLayout(); if ($('#studioPanel').classList.contains('hidden')) click('#lvStudio'); },
+    map: async () => { await ensureLayout(); click('#lvMap'); },
+    sched: () => openTools('sched'),
+    perf: () => openTools('perf'),
+    backup: () => openTools('backup'),
+    remote: () => openTools('remote'),
+    scan: async () => { await closeOverlays(); click('#btnScan'); },
+  };
+
+  function current() {
+    if (toolsOpen()) return $('#toolsTabs button.active')?.dataset.v || 'sched';
+    if (layoutOpen()) {
+      if (!$('#studioPanel').classList.contains('hidden')) return 'create';
+      if (!$('#showPanel').classList.contains('hidden')) return 'show';
+      return 'house';
+    }
+    return 'home';
+  }
+
+  function item(key, ic, label, why) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nav-item'; b.dataset.nav = key;
+    b.innerHTML = '<span class="nav-ic"></span><span class="nav-txt"><b></b><small></small></span>';
+    b.querySelector('.nav-ic').textContent = ic;
+    b.querySelector('b').textContent = label;
+    b.querySelector('small').textContent = why;
+    b.title = why;
+    b.onclick = async () => { document.body.classList.remove('nav-drawer'); await ACTIONS[key](); refresh(); };
+    return b;
+  }
+
+  let side, bottom, title;
+  function build() {
+    document.body.classList.add('with-nav');
+    side = document.createElement('nav');
+    side.id = 'sideNav'; side.className = 'side-nav'; side.setAttribute('aria-label', 'Main');
+    const head = document.createElement('div'); head.className = 'side-head';
+    side.append(head);
+    for (const [sec, items] of SECTIONS) {
+      const h = document.createElement('div'); h.className = 'nav-sec'; h.textContent = sec;
+      side.append(h, ...items.map(x => item(...x)));
+    }
+    const foot = document.createElement('div'); foot.className = 'side-foot';
+    side.append(foot);
+    document.body.append(side);
+
+    // Phone bottom bar
+    bottom = document.createElement('nav');
+    bottom.id = 'bottomNav'; bottom.className = 'bottom-nav'; bottom.setAttribute('aria-label', 'Main');
+    for (const k of BOTTOM) {
+      const def = SECTIONS.flatMap(s => s[1]).find(x => x[0] === k);
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.nav = k;
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = def[1]; b.lastChild.textContent = def[2];
+      b.onclick = async () => { document.body.classList.remove('nav-drawer'); await ACTIONS[k](); refresh(); };
+      bottom.append(b);
+    }
+    const more = document.createElement('button'); more.type = 'button'; more.dataset.nav = 'more';
+    more.innerHTML = '<span>☰</span><small>More</small>';
+    more.onclick = () => document.body.classList.toggle('nav-drawer');
+    bottom.append(more);
+    document.body.append(bottom);
+    const scrim = document.createElement('div'); scrim.className = 'nav-scrim';
+    scrim.onclick = () => document.body.classList.remove('nav-drawer');
+    document.body.append(scrim);
+
+    // Header: page title on the left; Scan / Add IP / New group folded into one "+ Add" menu.
+    const top = $('.top'), actions = $('.top-actions');
+    title = document.createElement('h2'); title.className = 'page-title'; title.textContent = 'Home';
+    top.prepend(title);
+    const wrap = document.createElement('div'); wrap.className = 'menu-wrap';
+    const addBtn = document.createElement('button'); addBtn.className = 'btn primary'; addBtn.id = 'btnAddMenu';
+    addBtn.textContent = '+ Add ▾'; addBtn.title = 'Add controllers or make a group';
+    const menu = document.createElement('div'); menu.className = 'pop-menu right hidden';
+    const entry = (id, label, why) => {
+      const src = $(id); if (!src) return null;
+      src.classList.add('hidden'); // keep the original (it owns the click handler), hide it from the bar
+      const b = document.createElement('button'); b.className = 'pop-item'; b.type = 'button';
+      b.innerHTML = '<b></b><small></small>'; b.firstChild.textContent = label; b.lastChild.textContent = why;
+      b.onclick = () => { menu.classList.add('hidden'); src.click(); };
+      return b;
+    };
+    menu.append(...[
+      entry('#btnScan', 'Find controllers', 'Scan the network for WLED'),
+      entry('#btnAdd', 'Add by IP address', 'When a scan misses one (other subnet, VPN)'),
+      entry('#btnGroup', 'New group', 'Control several controllers as one, every day'),
+    ].filter(Boolean));
+    addBtn.onclick = e => { e.stopPropagation(); menu.classList.toggle('hidden'); };
+    document.addEventListener('click', e => { if (!wrap.contains(e.target)) menu.classList.add('hidden'); });
+    wrap.append(addBtn, menu);
+    actions.prepend(wrap);
+    for (const id of ['#btnLayout', '#btnSched', '#btnPerf', '#btnBackup', '#btnPcAudio']) $(id)?.classList.add('nav-moved');
+
+    // Keep the Health warning dot visible in the sidebar too.
+    const dot = $('#perfDot');
+    if (dot) { const d2 = document.createElement('span'); d2.className = 'dot hidden'; d2.id = 'navPerfDot'; side.querySelector('[data-nav="perf"] b').append(d2); }
+
+    placeBrand();
+    matchMedia('(max-width: 899px)').addEventListener('change', placeBrand);
+  }
+
+  // The logo and theme pill live at the top of the sidebar on wide screens, in the header on phones.
+  function placeBrand() {
+    const brand = $('.brand'); if (!brand) return;
+    const wide = !matchMedia('(max-width: 899px)').matches;
+    if (wide && brand.parentElement !== side.firstChild) side.firstChild.append(brand);
+    if (!wide && brand.parentElement !== $('.top')) $('.top').prepend(brand);
+    title.classList.toggle('hidden', !wide);
+  }
+
+  function refresh() {
+    const cur = current();
+    document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === cur));
+    const inBottom = BOTTOM.includes(cur);
+    bottom.querySelector('[data-nav="more"]').classList.toggle('active', !inBottom);
+    title.textContent = TITLES[cur] || 'Home';
+    document.body.classList.toggle('nav-sheet', sheetOpen());
+    const pd = $('#perfDot'), nd = $('#navPerfDot');
+    if (pd && nd) { nd.className = pd.className; nd.classList.toggle('hidden', pd.classList.contains('hidden')); }
+    const running = /■/.test($('#lvShow')?.textContent || '');
+    side.querySelector('[data-nav="show"]').classList.toggle('running', running);
+  }
+
+  function init() {
+    build();
+    refresh();
+    setInterval(refresh, 500);
+    addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('nav-drawer'); });
+  }
+  window.PanelNav = { go: k => ACTIONS[k]?.().then(refresh), current };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+# Starts WLED Panel (or opens it if it already runs) and opens it in the browser.
+#   ./wled-panel              start in the background and open the browser
+#   ./wled-panel --foreground run in this terminal (Ctrl+C stops it)
+#   ./wled-panel --no-open    start in the background without opening a browser
+#   ./wled-panel --stop       stop it
+D="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if [ "$1" = "--foreground" ]; then shift; exec "$D/node" "$D/app/packaging/launcher.js" --no-open "$@"; fi
+case "$1" in --stop) exec "$D/node" "$D/app/packaging/launcher.js" --stop ;; esac
+nohup "$D/node" "$D/app/packaging/launcher.js" "$@" >/dev/null 2>&1 &
+echo "WLED Panel is starting at http://localhost:${PORT:-8790}"
