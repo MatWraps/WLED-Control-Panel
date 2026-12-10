@@ -1,7 +1,8 @@
 # Home Assistant builds this on your HA box. It downloads the panel source for the
 # add-on's version (GitHub tag v<version>) and runs it with Node.
-ARG BUILD_FROM=node:22-alpine
-FROM ${BUILD_FROM}
+# Fixed base image on purpose: Home Assistant passes its own BUILD_FROM (an image
+# without Node), so it is not used here.
+FROM docker.io/library/node:22-alpine
 ARG BUILD_VERSION=2.0.0
 WORKDIR /app
 ARG SOURCE_URL=https://github.com/MatWraps/wled-control-panel/archive/refs/tags
