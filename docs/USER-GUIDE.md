@@ -258,7 +258,27 @@ Tap the chip on Home for the full list: every controller, how it's driven, by wh
 
 ![How your lights are driven](guide/drivelist.jpg)
 
-**Streamed by another app:** if a controller is in WLED's realtime mode but the panel isn't the one streaming (xLights, Home Assistant, Hyperion and so on), it shows **📡 Streamed · another app**. Turn the stream off in that app to get control back.
+**Streamed by another app:** if a controller is in WLED's realtime mode but the panel isn't the one streaming (xLights, Falcon Player, Home Assistant, Hyperion and so on), it shows **📡 Streamed · another app**. Turn the stream off in that app to get control back.
+
+### Giving way to xLights, Falcon Player and other apps
+
+When another app plays a show on a controller, the panel steps out of its way so the show doesn't lag. Within about 20 seconds of the other app starting, the panel:
+
+- closes the live preview for that controller (the preview connection is the heaviest thing the panel asks of a controller)
+- stops asking it for its state every few seconds and checks in only once every 15 seconds, just to see when the show ends
+- keeps Big shows, playlists and Music off it, including the 60-second re-sync
+- holds back schedules that come due. The newest one is applied when the other app stops
+- waits with the daily backup
+
+While this happens, the controller's card says **🎬 Other app playing**, the chip on Home says **🎬 Giving way to another app on 2 of 6**, and an open controller explains what is paused.
+
+![The panel giving way to xLights on the Mega Tree](guide/giveway.jpg)
+
+About 30 seconds after the other app stops, everything comes back by itself, and a running Big show picks the controller up again.
+
+The panel can tell the other app's stream from its own by the sender's address, which WLED reports. To turn this off, tap the chip on Home and untick **Give way to other apps**. Leave it on unless you have a reason not to.
+
+**Tip:** if you run the panel in two places (for example the Home Assistant add-on and the PC app), each one checks your controllers. Close the one you aren't using.
 
 **Which should I use?** Native for everyday looks and for big setups with lots of controllers. Streamed only when you want one effect to flow across the whole house, or for effects only the panel can draw.
 
@@ -537,6 +557,7 @@ Pick **Remote access** in the menu.
 | No sound-reactive effects are listed | The controller needs a WLED build with AudioReactive. If it has one, close the controller and open it again after a few seconds; busy controllers sometimes answer slowly. |
 | Music is laggy | Use **📡 Streamed** in Music. Avoid multicast on WiFi. |
 | Lights stutter, freeze or drop out during a show | Too much is being streamed for your WiFi. Check the chip on Home: run Big show on **⚡ Each controller**, or use **⚡ Native** in Music. |
+| xLights or Falcon Player shows lag while the panel is running | Check the chip on Home says **🎬 Giving way** while the show plays (tap it, and make sure **Give way to other apps** is ticked). Stop any Big show or ♪ effect that streams to the same controllers, and run only one copy of the panel. |
 | My changes don't show on a controller | Its card probably says **📡 Streamed**. Open it and press **Stop the stream**, or stop the Big show. |
 | Native effects on different props are out of step | Press **⟳ Re-sync** in Big show. Make sure all the controllers have the same effect, speed and segments. |
 | Music won't start | Open the panel at `http://localhost:8790` on the panel's computer itself. Browsers block sound capture from other addresses. |

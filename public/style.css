@@ -649,6 +649,7 @@ label.pop-item { flex-direction: row; align-items: center; gap: 8px; color: inhe
 .drv { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; vertical-align: 1px; }
 .drv.native { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .drv.streamed { background: color-mix(in srgb, #ffb347 22%, transparent); color: #ffb347; }
+.drv.held { background: color-mix(in srgb, #a35bd6 22%, transparent); color: #a35bd6; }
 .drv.mixed { background: color-mix(in srgb, #7fb0ff 20%, transparent); color: #7fb0ff; }
 .card .meta .drv { margin-left: 4px; }
 .drive-chip { border: 1px solid transparent; border-radius: 99px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
@@ -666,3 +667,9 @@ label.pop-item { flex-direction: row; align-items: center; gap: 8px; color: inhe
 .drive-pick { align-items: center; }
 .drive-hint { margin-top: 2px; }
 .drive-hint.warn { color: #ffb347; }
+
+/* Giving way to another app (xLights, FPP...) */
+.drive-chip.held { background: color-mix(in srgb, #a35bd6 20%, transparent); color: #a35bd6; }
+.drive-note.held { background: color-mix(in srgb, #a35bd6 14%, transparent); border-color: color-mix(in srgb, #a35bd6 45%, transparent); }
+label.giveway { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; }
+label.giveway input { margin-top: 3px; flex: none; }

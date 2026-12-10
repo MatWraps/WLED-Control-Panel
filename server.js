@@ -39,6 +39,13 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 store.load();
 show.setApplier(applyToDevices); // native Big shows send effect numbers through the same path as the Effects tab
+// Give way to other apps (xLights, FPP...) that stream to a controller. The panel's own streams don't count.
+const backoff = require('./lib/backoff');
+backoff.setOursCheck(id => {
+  const sh = show.status(), mp = mapper.status();
+  return (sh.running && sh.run === 'stream' && sh.targets.some(t => t.id === id)) || (mp.active && mp.devices.some(t => t.id === id));
+});
+const lastState = new Map(); // devId -> last /json/state seen, answered from here while giving way
 let scanState = { running: false, lastRun: null, found: 0, error: null };
 
 function send(res, status, body) {
@@ -79,7 +86,7 @@ async function applyToDevices(ids, state) {
     try {
       const payload = await expandAllSegments(dev, await resolveNames(dev, state));
       const s = await wled.setState(dev.ip, payload);
-      rememberSegments(dev, s);
+      rememberSegments(dev, s); lastState.set(dev.id, s);
       dev.online = true;
       return { id, ok: true, state: s };
     } catch (e) {
@@ -205,7 +212,7 @@ async function api(req, res, parts) {
     if (sub === 'full' && method === 'GET') {
       try {
         const all = await wled.getAll(dev.ip);
-        rememberSegments(dev, all.state);
+        rememberSegments(dev, all.state); lastState.set(dev.id, all.state); backoff.observe(dev, all.info);
         dev.online = true; dev.lastSeen = Date.now();
         if (!dev.customName && all.info) {
           const fresh = await wled.describe(dev.ip, all.info, dev.source, dev.mdnsName);
@@ -221,7 +228,8 @@ async function api(req, res, parts) {
       }
     }
     if (sub === 'state' && method === 'GET') {
-      try { const s = await wled.request(dev.ip, '/json/state'); dev.online = true; return send(res, 200, s); }
+      if (backoff.held(dev.id) && lastState.has(dev.id)) return send(res, 200, { ...lastState.get(dev.id), givingWay: true });
+      try { const s = await wled.request(dev.ip, '/json/state'); lastState.set(dev.id, s); dev.online = true; return send(res, 200, s); }
       catch (e) { dev.online = false; return send(res, 502, { error: e.message }); }
     }
     if (sub === 'state' && method === 'POST') {
@@ -245,6 +253,10 @@ async function api(req, res, parts) {
   }
 
   if (resource === 'drive' && method === 'GET') return send(res, 200, drive.status()); // native vs streamed, per controller
+  if (resource === 'giveway') { // step back while another app (xLights, FPP...) streams to a controller
+    if (method === 'GET') return send(res, 200, backoff.status());
+    if (method === 'PUT') { backoff.setEnabled((await readBody(req)).enabled !== false); return send(res, 200, backoff.status()); }
+  }
 
   if (resource === 'show') {
     // Layout-wide matrix shows streamed over DDP.

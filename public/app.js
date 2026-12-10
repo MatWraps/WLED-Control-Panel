@@ -96,10 +96,12 @@ function driveOf(ids) {
   const st = ds.filter(x => x.mode === 'streamed').length;
   return st === 0 ? 'native' : st === ds.length ? 'streamed' : 'mixed';
 }
+const allHeld = ids => ids.length > 0 && ids.every(id => S.drive?.devices?.[id]?.held);
 function driveBadge(ids) {
   const m = driveOf(ids);
   const one = ids.length === 1 ? S.drive?.devices?.[ids[0]] : null;
   if (!m) return el('span', { 'data-drv': ids.join(','), hidden: true });
+  if (allHeld(ids)) return el('span', { class: 'drv held', title: 'Another app (xLights, FPP or similar) is playing a show here' + (one?.note ? ': ' + one.note : '') + '.', 'data-drv': ids.join(',') }, '🎬 Other app playing');
   const tip = DRIVE[m].tip + (one?.by ? ` (${one.by}${one.note ? ': ' + one.note : ''})` : '');
   return el('span', { class: 'drv ' + m, title: tip, 'data-drv': ids.join(',') }, DRIVE[m].icon + ' ' + DRIVE[m].word + (m === 'streamed' && one?.by ? ' · ' + one.by : ''));
 }
@@ -107,8 +109,10 @@ function renderDriveChip() {
   const c = $('#driveChip'), sm = S.drive?.summary;
   if (!c || !sm) return;
   const total = sm.streamed + sm.native;
-  c.className = 'drive-chip' + (sm.streamed ? ' streamed' : '') + (sm.load === 'heavy' ? ' heavy' : '');
-  c.textContent = sm.streamed
+  c.className = 'drive-chip' + (sm.streamed ? ' streamed' : '') + (sm.load === 'heavy' ? ' heavy' : '') + (sm.held ? ' held' : '');
+  c.textContent = sm.held
+    ? `🎬 Giving way to another app on ${sm.held} of ${total}`
+    : sm.streamed
     ? `📡 Streaming to ${sm.streamed} of ${total} · ${fmtRate(sm.bytesPerSec)}`
     : `⚡ All native · WiFi light`;
 }
@@ -118,6 +122,12 @@ function renderDriveNote() {
   const ids = S.cur.type === 'device' ? [S.cur.id] : (S.groups.find(g => g.id === S.cur.id)?.members || []);
   const m = driveOf(ids);
   if (!m) return box.classList.add('hidden');
+  if (allHeld(ids)) {
+    const one = S.drive.devices[ids[0]];
+    box.className = 'drive-note streamed held';
+    return box.replaceChildren(el('b', {}, '🎬 Another app is playing a show here. '),
+      `${ids.length === 1 && one?.note ? one.note.split('. ')[0] + '. ' : ''}The panel is giving way so that show runs smoothly: the live preview is off, it checks in only every 15 s, and schedules and Big shows wait. Everything comes back by itself about 30 s after the other app stops.`);
+  }
   const streamedBy = [...new Set(ids.map(id => S.drive.devices[id]).filter(x => x?.mode === 'streamed').map(x => x.by))];
   const ours = streamedBy.some(b => b && b !== 'another app');
   let text;
@@ -136,13 +146,17 @@ $('#driveChip')?.addEventListener('click', async () => {
   const D = S.drive; if (!D) return;
   const rows = S.devices.map(d => {
     const x = D.devices[d.id] || { mode: 'offline' };
-    const badge = x.mode === 'offline' ? el('span', { class: 'drv' }, 'offline') : el('span', { class: 'drv ' + x.mode }, DRIVE[x.mode].icon + ' ' + DRIVE[x.mode].word);
+    const badge = x.mode === 'offline' ? el('span', { class: 'drv' }, 'offline') : x.held ? el('span', { class: 'drv held' }, '🎬 Giving way') : el('span', { class: 'drv ' + x.mode }, DRIVE[x.mode].icon + ' ' + DRIVE[x.mode].word);
     return el('div', {}, badge, el('b', {}, d.name), x.by || x.note ? el('span', { class: 'sub' }, [x.by, x.note].filter(Boolean).join(': ')) : null);
   });
   await dialog('How your lights are driven', [
     el('p', { class: 'hint' }, el('b', {}, '⚡ Native: '), DRIVE.native.tip, ' Lights keep going if the panel is off.'),
     el('p', { class: 'hint' }, el('b', {}, '📡 Streamed: '), DRIVE.streamed.tip, ' Needed for effects that flow across the whole house, your own Create effects and the ♪ sound effects.'),
     el('div', { class: 'drive-list' }, rows),
+    el('label', { class: 'hint giveway' }, el('input', { type: 'checkbox', checked: D.giveWay !== false, onchange: async e => {
+      try { await api('giveway', { method: 'PUT', body: { enabled: e.target.checked } }); toast(e.target.checked ? 'The panel will give way to xLights, FPP and other apps' : 'Giving way is off'); refreshDrive(); }
+      catch (err) { toast(err.message, true); }
+    } }), ' ', el('span', {}, el('b', {}, 'Give way to other apps. '), 'When xLights, Falcon Player or another app streams to a controller, the panel stops its live preview, status checks, schedules and shows there until it stops, so that show doesn\'t lag. Recommended.')),
     el('p', { class: 'hint' }, `Network use by the panel right now: about ${fmtRate(D.summary.bytesPerSec)}${D.summary.load === 'heavy' ? ' (heavy: if lights stutter, run Big show on "⚡ Each controller")' : ''}.`),
   ], 'Done');
 });
@@ -672,7 +686,7 @@ function liveWatch(ids) {
   Live.es = new EventSource('api/live?ids=' + encodeURIComponent(key));
   Live.es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.offline) return Live.frames.delete(m.id);
+    if (m.offline || m.held) return Live.frames.delete(m.id); // held: another app is streaming, preview paused
     const bin = atob(m.rgb);
     const rgb = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) rgb[i] = bin.charCodeAt(i);
@@ -942,7 +956,8 @@ function drawBig(canvas) {
     }
   }
   $('.live-dot').classList.toggle('stale', !fresh);
-  $('#previewNote').textContent = fresh ? '' : '(no data yet: the controller may be offline or busy)';
+  const pvIds = ($('#bigPreview').dataset.liveBig || '').split(',').filter(Boolean);
+  $('#previewNote').textContent = fresh ? '' : allHeld(pvIds) ? '(paused while another app plays a show here)' : '(no data yet: the controller may be offline or busy)';
 }
 
 // How an output's LEDs are drawn in the preview (strip, bullet, bulb...). Saved per controller output.

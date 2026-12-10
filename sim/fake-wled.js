@@ -232,7 +232,9 @@ function start(i, port) {
       return { ...dev.info, u: arInfo(dev), freeheap: Math.round(P.heap + wob * 1500), maxalloc: Math.round(P.heap * 0.6), uptime: up,
         leds: { ...dev.info.leds, fps: Math.max(1, Math.round(P.fps + wob * 2)), pwr: Math.min(ma, dev.info.leds.maxpwr), maxpwr: dev.info.leds.maxpwr },
         wifi: { bssid: 'AA:BB:CC:DD:EE:FF', rssi: P.rssi, signal: Math.max(0, Math.min(100, 2 * (P.rssi + 100))), channel: 6 },
-        fs: { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until) };
+        fs: { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until),
+        // Like WLED: which protocol is streaming and who sends it (an empty string when nothing is).
+        lm: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lm || 'E1.31' : '', lip: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lip || '' : '' };
     };
     if (url === '/presets.json' && req.method === 'GET') return json(dev.presets);
     if (url === '/upload' && req.method === 'POST') {
@@ -296,12 +298,12 @@ function start(i, port) {
   dev.info.ddpPort = port + 10000;
   dev.realtime = null; dev.ddpPackets = 0;
   const udp = dgram.createSocket('udp4');
-  udp.on('message', msg => {
+  udp.on('message', (msg, rinfo) => {
     if (msg.length < 10 || (msg[0] & 0xc0) !== 0x40) return;
     const off = msg.readUInt32BE(4), len = msg.readUInt16BE(8);
     if (!dev.realtime || Date.now() > dev.realtime.until) dev.realtime = { buf: Buffer.alloc(dev.info.leds.count * 3), until: 0 };
     msg.copy(dev.realtime.buf, off, 10, 10 + Math.min(len, dev.realtime.buf.length - off));
-    dev.realtime.until = Date.now() + 2500;
+    dev.realtime.until = Date.now() + 2500; dev.realtime.lm = 'DDP'; dev.realtime.lip = rinfo.address;
     dev.ddpPackets++;
   });
   udp.bind(dev.info.ddpPort);
