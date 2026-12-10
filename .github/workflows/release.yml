@@ -15,6 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check this version isn't released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Version $VERSION is already released. Use 'Run workflow' on the newest code (not 'Re-run' on an old run), or raise the version in package.json first."
+            exit 1
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
