@@ -1,0 +1,29 @@
+name: WLED Control Panel
+version: "2.0.0"
+slug: wled_control_panel
+description: One panel for all your WLED controllers - effects, groups, house layout, big shows and schedules.
+url: https://github.com/MatWraps/wled-control-panel
+arch:
+  - aarch64
+  - amd64
+  - armv7
+startup: application
+boot: auto
+init: true
+# Host networking lets the panel find controllers (mDNS + subnet scan) and stream
+# DDP / WLED sync over UDP to them, exactly like it does on a normal computer.
+host_network: true
+ingress: true
+ingress_port: 8790
+panel_icon: mdi:led-strip-variant
+panel_title: WLED
+webui: http://[HOST]:[PORT:8790]/
+ports:
+  8790/tcp: 8790
+ports_description:
+  8790/tcp: Panel web page (open it from your phone on the LAN)
+options:
+  scan_subnets: ""
+schema:
+  scan_subnets: str?
+backup: hot

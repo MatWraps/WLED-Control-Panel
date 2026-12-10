@@ -49,3 +49,17 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "WLED Control Panel $VERSION" \
             --notes-file "$NOTES"
+
+      - name: Point the Home Assistant add-on at this release
+        run: |
+          CUR=$(sed -n 's/^version: "\(.*\)"/\1/p' ha-addon/config.yaml)
+          if [ "$CUR" != "$VERSION" ]; then
+            sed -i "s/^version: \".*\"/version: \"$VERSION\"/" ha-addon/config.yaml
+            printf '# Changelog\n\n## %s\n\n- Runs WLED Control Panel %s. See the release notes on GitHub.\n\n' "$VERSION" "$VERSION" > /tmp/cl
+            tail -n +3 ha-addon/CHANGELOG.md >> /tmp/cl && mv /tmp/cl ha-addon/CHANGELOG.md
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add ha-addon/config.yaml ha-addon/CHANGELOG.md
+            git commit -m "Home Assistant add-on: update to $VERSION"
+            git push origin HEAD:${{ github.ref_name }}
+          fi

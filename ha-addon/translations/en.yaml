@@ -1,0 +1,6 @@
+configuration:
+  scan_subnets:
+    name: Extra networks to scan
+    description: >-
+      Optional. Only needed if some controllers are on another network.
+      Comma-separated first three parts of the address, e.g. 192.168.1,10.0.0

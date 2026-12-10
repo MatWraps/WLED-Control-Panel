@@ -36,6 +36,7 @@ Use the download for your computer. Each one includes everything it needs, so yo
 | Mac (Apple Silicon or Intel) | `WLED-Panel-<version>-mac-apple-silicon.zip` / `-mac-intel.zip` | Unzip, drag **WLED Panel** to Applications, open it. See *READ ME FIRST.txt* in the zip for the one-time "Open Anyway" step. |
 | Linux PC | `wled-panel-<version>-linux-x64.tar.gz` | Unpack, run `./install.sh`, then **WLED Panel** is in the app menu. |
 | Raspberry Pi 4/5 (64-bit OS) or home server | `wled-panel-<version>-linux-arm64.tar.gz` (Pi) or `-linux-x64` | Unpack, run `./install.sh --service` so it starts with the computer. Open `http://<pi-ip>:8790` from any device. |
+| Home Assistant (OS or Supervised) | see [Home Assistant](#home-assistant) | Runs as an add-on, with a WLED item in the sidebar. |
 | Docker / NAS | see [Docker](#docker) | |
 
 The panel runs in the background with no window. Opening it again just reopens the browser tab. Stop it with **Quit** at the top of the panel (shown only on the computer it runs on), or **Stop WLED Panel** in the Windows Start menu.
@@ -134,7 +135,17 @@ Don't forward a router port to the panel or to your controllers. Instead:
 3. Open `http://<the computer's Tailscale address>:8790` (shown on the 🔒 Remote access tab, next to Schedules, Health and Backups, once Tailscale runs). With MagicDNS on, `http://<computer-name>:8790` works too.
 4. Set a password under Remote access. Devices on your home WiFi still get in without it unless you choose "Always".
 
-Tailscale encrypts the connection end to end. Once the Home Assistant add-on exists, Home Assistant's own remote access will work too.
+Tailscale encrypts the connection end to end. With the [Home Assistant add-on](#home-assistant), Home Assistant's own remote access (Nabu Casa or your own setup) works too.
+
+## Home Assistant
+
+[![Add the repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMatWraps%2Fwled-control-panel)
+
+1. Press the button above, or in Home Assistant go to **Settings → Add-ons → Add-on Store**, open the ⋮ menu, choose **Repositories**, and add `https://github.com/MatWraps/wled-control-panel`.
+2. Find **WLED Control Panel** in the store (refresh the page if it doesn't show), press **Install**, then **Start**. Turn on **Show in sidebar**.
+3. Open **WLED** from the sidebar. It also answers at `http://<home-assistant-ip>:8790` on your home network.
+
+It needs Home Assistant OS or Supervised (Container and Core installs have no add-ons; use [Docker](#docker) there). Settings and backups live in the add-on and are part of Home Assistant backups. More in [ha-addon/DOCS.md](ha-addon/DOCS.md).
 
 ## Docker
 
@@ -143,7 +154,7 @@ docker build -t wled-panel .
 docker run -d --network host -v wled-panel-data:/data wled-panel
 ```
 
-Host networking is needed so the scan can see your LAN. The app uses only relative URLs and reads its settings from the environment, so it is ready to be wrapped as a Home Assistant add-on later.
+Host networking is needed so the scan can see your LAN. The app uses only relative URLs and reads its settings from the environment.
 
 ## Tests
 
@@ -152,8 +163,7 @@ Host networking is needed so the scan can see your LAN. The app uses only relati
 ## Roadmap
 
 1. Import from xLights (`xlights_networks.xml` for controllers, `xlights_rgbeffects.xml` for models and layout) straight into the 3D layout
-4. Suggestions for effects and groups (premade and AI-driven)
-5. Home Assistant add-on
+2. Suggestions for effects and groups (premade and AI-driven)
 
 ## License
 

@@ -1,0 +1,16 @@
+# Home Assistant builds this on your HA box. It downloads the panel source for the
+# add-on's version (GitHub tag v<version>) and runs it with Node.
+ARG BUILD_FROM=node:22-alpine
+FROM ${BUILD_FROM}
+ARG BUILD_VERSION=2.0.0
+WORKDIR /app
+ARG SOURCE_URL=https://github.com/MatWraps/wled-control-panel/archive/refs/tags
+RUN wget -qO /tmp/src.tar.gz "${SOURCE_URL}/v${BUILD_VERSION}.tar.gz" \
+ && tar xzf /tmp/src.tar.gz --strip-components=1 && rm /tmp/src.tar.gz \
+ && rm -rf docs packaging sim test start.bat start.sh ha-addon \
+ && npm ci --omit=dev --no-audit --no-fund \
+ && npm cache clean --force
+COPY run.sh /run.sh
+RUN chmod +x /run.sh
+ENV PORT=8790 WLED_PANEL_DATA=/data
+CMD ["/run.sh"]
