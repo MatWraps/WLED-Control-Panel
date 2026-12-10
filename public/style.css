@@ -644,3 +644,25 @@ label.pop-item { flex-direction: row; align-items: center; gap: 8px; color: inhe
 .map-choice b { display: block; }
 .map-choice small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
 .map-film-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Native vs streamed: how each controller is being driven (see lib/drive.js) */
+.drv { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; vertical-align: 1px; }
+.drv.native { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.drv.streamed { background: color-mix(in srgb, #ffb347 22%, transparent); color: #ffb347; }
+.drv.mixed { background: color-mix(in srgb, #7fb0ff 20%, transparent); color: #7fb0ff; }
+.card .meta .drv { margin-left: 4px; }
+.drive-chip { border: 1px solid transparent; border-radius: 99px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.drive-chip.streamed { background: color-mix(in srgb, #ffb347 20%, transparent); color: #ffb347; }
+.drive-chip.heavy { border-color: #ffb347; }
+.drive-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4;
+  background: color-mix(in srgb, var(--ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
+.drive-note.streamed { background: color-mix(in srgb, #ffb347 14%, transparent); border-color: color-mix(in srgb, #ffb347 45%, transparent); }
+.drive-note .btn { margin-left: 8px; padding: 3px 10px; font-size: 12px; }
+.drive-list { display: grid; gap: 8px; margin: 8px 0; max-height: 45vh; overflow: auto; }
+.drive-list div { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.drive-list div { row-gap: 1px; }
+.drive-list .sub { flex-basis: 100%; margin-left: 2px; }
+.drive-pick { align-items: center; }
+.drive-hint { margin-top: 2px; }
+.drive-hint.warn { color: #ffb347; }

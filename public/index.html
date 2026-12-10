@@ -45,6 +45,7 @@
           <button class="btn ghost" id="btnSelect" title="Pick several controllers to control or group">Select</button>
           <button class="btn ghost" id="btnThemes" title="Ready-to-go themes for holidays, seasons, parties and your teams">🎨 Themes</button>
           <button class="btn ghost" id="btnPcAudio" title="Use this computer's microphone or the sound it plays for sound-reactive effects">♫ PC audio</button>
+          <button class="drive-chip" id="driveChip" title="How your controllers are being driven: natively (light on WiFi) or streamed pixel by pixel">⚡ Native</button>
           <button class="btn ghost hidden" id="quickShow" title="A big show is streaming to your controllers">■ Stop big show</button>
         </div>
         <div id="quickGroups" class="quick-groups"></div>
@@ -76,6 +77,7 @@
         </div>
         <label class="switch big"><input type="checkbox" id="sheetPower"><span></span></label>
       </div>
+      <div id="driveNote" class="drive-note hidden"></div>
       <div class="preview-wrap">
         <canvas id="bigPreview" class="big-preview" data-live-big></canvas>
         <div class="preview-cap"><span class="live-dot"></span> Live preview <span id="previewNote" class="sub"></span></div>
@@ -268,7 +270,14 @@
         <canvas id="layoutCanvas"></canvas>
         <div id="showPanel" class="show-panel hidden">
           <div class="show-head"><b>Big show</b><span id="showState" class="badge">Stopped</span><button id="showHide" class="icon-btn" aria-label="Hide">×</button></div>
-          <p class="hint">One effect across your whole layout. Each controller gets the part of the picture where its props are.</p>
+          <p class="hint">One effect across your whole layout.</p>
+          <div class="lrow drive-pick"><span>Runs on</span>
+            <div class="seg-toggle" id="showMode">
+              <button data-v="native" class="active" title="Each controller runs the WLED version of the effect itself">⚡ Each controller</button>
+              <button data-v="stream" title="The panel draws every pixel and streams it">📡 Panel streams</button>
+            </div>
+          </div>
+          <p class="hint drive-hint" id="showModeHint"></p>
           <div class="seg-toggle" id="showSource">
             <button data-v="builtin" class="active">Built-in</button>
             <button data-v="custom">My effects</button>
@@ -280,7 +289,7 @@
           <label class="field hidden" id="showMasterRow">Master controller<select id="showMaster"></select>
             <span class="hint">Play any effect on the master (a 2D matrix effect works best). The panel stretches its live picture across the other props.</span></label>
           <label class="field" id="showPalRow">Colors<select id="showPal"></select></label>
-          <div class="seg-toggle" id="showView">
+          <div class="seg-toggle" id="showView" title="Only for streamed shows: which way the picture is laid across the house">
             <button data-v="front" class="active">Front view</button>
             <button data-v="top">Top-down (yard)</button>
           </div>
@@ -288,7 +297,7 @@
           <div class="lrow" id="showIntRow"><span><span id="showIntName">Intensity</span> <b id="showIntVal" class="val"></b></span><input type="range" id="showInt" min="0" max="1" step="0.01" value="0.5"></div>
           <div class="lrow" id="showScaleRow"><span>Size <b id="showScaleVal" class="val"></b></span><input type="range" id="showScale" min="0.2" max="5" step="0.05" value="1"></div>
           <div class="lrow"><span>Brightness <b id="showBriVal" class="val"></b></span><input type="range" id="showBri" min="0.05" max="1" step="0.01" value="0.8"></div>
-          <div class="lrow"><button id="showStart" class="btn primary">Start</button><button id="showStop" class="btn ghost">Stop</button><button id="showSkip" class="btn ghost hidden">Next ⏭</button><button id="showSavePreset" class="btn ghost" title="Save these settings as a preset">☆ Save preset</button></div>
+          <div class="lrow"><button id="showStart" class="btn primary">Start</button><button id="showStop" class="btn ghost">Stop</button><button id="showSkip" class="btn ghost hidden">Next ⏭</button><button id="showResync" class="btn ghost hidden" title="Line up every controller's effect timing right now">⟳ Re-sync</button><button id="showSavePreset" class="btn ghost" title="Save these settings as a preset">☆ Save preset</button></div>
           <div id="showInfo" class="hint"></div>
         </div>
       </div>

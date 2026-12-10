@@ -55,6 +55,7 @@ const S = {
   devices: [], groups: [], states: new Map(),
   cur: null, // { type: 'device'|'group', id, full: {state, info, effects, palettes}, seg: 'all'|number }
   slot: 0, lastInteract: 0, suggestions: null,
+  drive: null, // from api/drive: is each controller running its own effect (native) or being streamed?
 };
 
 async function loadAll() {
@@ -64,12 +65,88 @@ async function loadAll() {
 }
 
 async function refreshStates() {
+  refreshDrive();
   await Promise.all(S.devices.map(async d => {
     try { S.states.set(d.id, await api(`devices/${d.id}/state`)); d.online = true; }
     catch { d.online = false; }
   }));
   renderHome();
 }
+
+// ---------- Native vs streamed ----------
+// Native: the controller runs its own WLED effect; the panel only sends a short command when something changes.
+// Streamed: something sends it every pixel ~30 times a second (Big show, ♪ sound effects, the mapper, or another app).
+const DRIVE = {
+  native: { icon: '⚡', word: 'Native', tip: 'Runs its own effect. The panel only sends a short command when you change something, so it is light on WiFi.' },
+  streamed: { icon: '📡', word: 'Streamed', tip: 'Being sent every pixel about 30 times a second. Heavy on WiFi, and its own effect is hidden until the stream stops.' },
+  mixed: { icon: '🔀', word: 'Mixed', tip: 'Some controllers run their own effect, some are being streamed.' },
+};
+async function refreshDrive() {
+  try { S.drive = await api('drive'); } catch { return; }
+  renderDriveChip();
+  if (S.cur) renderDriveNote();
+  else {
+    $$('[data-drv]').forEach(b => { const n = driveBadge(b.dataset.drv.split(',')); if (n) b.replaceWith(n); else b.remove(); });
+  }
+}
+const fmtRate = b => (b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB/s' : b >= 1e3 ? Math.round(b / 1e3) + ' KB/s' : Math.round(b) + ' B/s');
+function driveOf(ids) {
+  const ds = ids.map(id => S.drive?.devices?.[id]).filter(x => x && x.mode !== 'offline');
+  if (!ds.length) return null;
+  const st = ds.filter(x => x.mode === 'streamed').length;
+  return st === 0 ? 'native' : st === ds.length ? 'streamed' : 'mixed';
+}
+function driveBadge(ids) {
+  const m = driveOf(ids);
+  const one = ids.length === 1 ? S.drive?.devices?.[ids[0]] : null;
+  if (!m) return el('span', { 'data-drv': ids.join(','), hidden: true });
+  const tip = DRIVE[m].tip + (one?.by ? ` (${one.by}${one.note ? ': ' + one.note : ''})` : '');
+  return el('span', { class: 'drv ' + m, title: tip, 'data-drv': ids.join(',') }, DRIVE[m].icon + ' ' + DRIVE[m].word + (m === 'streamed' && one?.by ? ' · ' + one.by : ''));
+}
+function renderDriveChip() {
+  const c = $('#driveChip'), sm = S.drive?.summary;
+  if (!c || !sm) return;
+  const total = sm.streamed + sm.native;
+  c.className = 'drive-chip' + (sm.streamed ? ' streamed' : '') + (sm.load === 'heavy' ? ' heavy' : '');
+  c.textContent = sm.streamed
+    ? `📡 Streaming to ${sm.streamed} of ${total} · ${fmtRate(sm.bytesPerSec)}`
+    : `⚡ All native · WiFi light`;
+}
+function renderDriveNote() {
+  const box = $('#driveNote');
+  if (!S.cur || !S.drive) return box.classList.add('hidden');
+  const ids = S.cur.type === 'device' ? [S.cur.id] : (S.groups.find(g => g.id === S.cur.id)?.members || []);
+  const m = driveOf(ids);
+  if (!m) return box.classList.add('hidden');
+  const streamedBy = [...new Set(ids.map(id => S.drive.devices[id]).filter(x => x?.mode === 'streamed').map(x => x.by))];
+  const ours = streamedBy.some(b => b && b !== 'another app');
+  let text;
+  if (m === 'native') {
+    const by = S.drive.devices[ids[0]]?.by;
+    text = [el('b', {}, '⚡ Native. '), S.cur.type === 'device' ? 'This controller runs its own effect' : 'Every controller here runs its own effect', by ? ` (from ${by}). ` : '. ', 'The panel only sends a short command when you change something.'];
+  } else {
+    text = [el('b', {}, m === 'mixed' ? '🔀 Partly streamed. ' : '📡 Streamed. '), `${streamedBy.join(', ')} is sending ${m === 'mixed' ? 'some of these controllers' : S.cur.type === 'device' ? 'this controller' : 'these controllers'} every pixel, so changes you make here won't show until it stops.`,
+      ours ? el('button', { class: 'btn ghost', onclick: async () => { await api('show/stop', { method: 'POST', body: {} }).catch(() => {}); await api('mapper/stop', { method: 'POST', body: {} }).catch(() => {}); window.PanelLayout?.refreshShow?.().catch(() => {}); refreshDrive(); } }, 'Stop the stream') : ' Turn it off in the other app.'];
+  }
+  box.className = 'drive-note' + (m === 'native' ? '' : ' streamed');
+  box.replaceChildren(...text);
+}
+$('#driveChip')?.addEventListener('click', async () => {
+  await refreshDrive();
+  const D = S.drive; if (!D) return;
+  const rows = S.devices.map(d => {
+    const x = D.devices[d.id] || { mode: 'offline' };
+    const badge = x.mode === 'offline' ? el('span', { class: 'drv' }, 'offline') : el('span', { class: 'drv ' + x.mode }, DRIVE[x.mode].icon + ' ' + DRIVE[x.mode].word);
+    return el('div', {}, badge, el('b', {}, d.name), x.by || x.note ? el('span', { class: 'sub' }, [x.by, x.note].filter(Boolean).join(': ')) : null);
+  });
+  await dialog('How your lights are driven', [
+    el('p', { class: 'hint' }, el('b', {}, '⚡ Native: '), DRIVE.native.tip, ' Lights keep going if the panel is off.'),
+    el('p', { class: 'hint' }, el('b', {}, '📡 Streamed: '), DRIVE.streamed.tip, ' Needed for effects that flow across the whole house, your own Create effects and the ♪ sound effects.'),
+    el('div', { class: 'drive-list' }, rows),
+    el('p', { class: 'hint' }, `Network use by the panel right now: about ${fmtRate(D.summary.bytesPerSec)}${D.summary.load === 'heavy' ? ' (heavy: if lights stutter, run Big show on "⚡ Each controller")' : ''}.`),
+  ], 'Done');
+});
+setInterval(() => { if (!document.hidden && S.cur) refreshDrive(); }, 5000);
 
 // ---------- Home ----------
 function deviceColors(st) {
@@ -120,7 +197,7 @@ function deviceCard(d) {
       el('div', { class: 'name-wrap' }, el('div', { class: 'name', title: d.name }, d.name),
         el('button', { class: 'rename', title: 'Rename', 'aria-label': 'Rename', onclick: e => { e.stopPropagation(); renameFlow('device', d.id); } }, '✎')),
       d.online === false ? el('span', { class: 'badge' }, 'offline') : powerSwitch(st?.on, on => setDevice(d.id, { on }))),
-    el('div', { class: 'meta' }, `${d.ip} · ${d.ledCount ?? '?'} LEDs${st?.seg?.length > 1 ? ` · ${st.seg.length} segments` : ''}${fxName ? ' · ' + fxName : ''}`),
+    el('div', { class: 'meta' }, `${d.ip} · ${d.ledCount ?? '?'} LEDs${st?.seg?.length > 1 ? ` · ${st.seg.length} segments` : ''}${fxName ? ' · ' + fxName : ''}`, d.online === false ? null : driveBadge([d.id])),
     d.online === false ? null : el('canvas', { class: 'strip', 'data-live': d.id, width: 300, height: 1 }),
     el('div', { class: 'dots' }, colors.map(c => el('i', { style: `background:${rgbCss(c)}` }))),
     d.online === false ? null : briSlider(st?.bri, bri => throttled('bri' + d.id, () => setDevice(d.id, { bri, on: true }))));
@@ -139,7 +216,7 @@ function groupCard(g) {
       el('div', { class: 'name-wrap' }, el('div', { class: 'name' }, g.name),
         el('button', { class: 'rename', title: 'Rename', 'aria-label': 'Rename', onclick: e => { e.stopPropagation(); renameFlow('group', g.id); } }, '✎')),
       powerSwitch(anyOn, on => setGroup(g.id, { on }))),
-    el('div', { class: 'meta' }, `${members.length} controller${members.length === 1 ? '' : 's'} · ${online} online${g.nativeSync ? ' · native sync' : ''}${g.audioSync ? ' · audio sync' : ''}`),
+    el('div', { class: 'meta' }, `${members.length} controller${members.length === 1 ? '' : 's'} · ${online} online${g.nativeSync ? ' · native sync' : ''}${g.audioSync ? ' · audio sync' : ''}`, driveBadge(g.members)),
     members.length ? el('canvas', { class: 'strip', 'data-live': members.map(m => m.id).join(','), width: 300, height: 1 }) : null,
     el('div', { class: 'dots' }, colors.map(c => el('i', { style: `background:${rgbCss(c)}` }))),
     briSlider(avgBri, bri => throttled('gbri' + g.id, () => setGroup(g.id, { bri, on: true }))));
@@ -213,6 +290,7 @@ async function openSheet(type, id) {
   $('#tabGroupBtn').classList.toggle('hidden', isDev);
   showTab('color');
   renderSheet();
+  renderDriveNote(); refreshDrive();
 }
 
 function closeSheet() {
@@ -1113,7 +1191,7 @@ $('#selGroup').addEventListener('click', async () => {
 
 // ---------- Hooks for the layout view ----------
 window.PanelApp = {
-  S, Live, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle,
+  S, Live, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle,
   selectSegment(segId) { if (!S.cur) return; S.cur.seg = segId; renderSheetState(); },
 };
 $('#btnLayout').addEventListener('click', () => window.PanelLayout.open());
