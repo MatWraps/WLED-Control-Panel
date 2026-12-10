@@ -412,6 +412,31 @@ const call = async (p, method = 'GET', body) => {
   await call('pcaudio/stop', 'POST', {}); await call('show/stop', 'POST', {});
   udpIn.close();
 
+  // Music Assistant: the panel joins a (fake) Sendspin server as a player; music played to it drives the ♪ effects
+  {
+    const fake = await require('../sim/fake-sendspin').createServer({ port: 0 });
+    const cfgd = (await call('ma', 'PUT', { enabled: true, server: '127.0.0.1:' + fake.port, mode: 'ddp', autoStart: true, show: { source: 'builtin', effect: 'snd-vu', brightness: 1 } })).body;
+    assert.strictEqual(cfgd.config.enabled, true);
+    let ms; for (let i = 0; i < 30 && !(ms = (await call('ma')).body).connected; i++) await new Promise(r => setTimeout(r, 100));
+    assert.ok(ms.connected, 'connects to the Sendspin server: ' + JSON.stringify(ms));
+    const cl = [...fake.clients][0];
+    assert.ok(cl.hello.supported_roles.includes('player@v1') && cl.hello['player@v1_support'].supported_formats[0].codec === 'pcm', 'hello offers a PCM player');
+    assert.strictEqual(cl.state.state, 'synchronized');
+    fake.play(cl);
+    await new Promise(r => setTimeout(r, 1200));
+    ms = (await call('ma')).body;
+    assert.ok(ms.playing && ms.lightsOn, 'music starts the lights: ' + JSON.stringify(ms));
+    const shs = (await call('show')).body;
+    assert.ok(shs.running && shs.soundLive && shs.opts.effect === 'snd-vu', 'the panel draws the sound effect');
+    assert.strictEqual((await call('pcaudio')).body.source, 'music-assistant');
+    fake.stop(cl);
+    await call('ma/stop', 'POST');
+    assert.strictEqual((await call('show')).body.running, false, 'stop ends the show');
+    await call('ma', 'PUT', { enabled: false });
+    assert.strictEqual((await call('ma')).body.connected, false);
+    fake.close();
+  }
+
   // Sound effects still light up on a flat layout (a roofline at one height): they work along the length instead
   {
     const E = require('../lib/show').EFFECTS, P0 = { palette: [[255, 0, 0], [0, 255, 0]], intensity: 0.5, speed: 1 };

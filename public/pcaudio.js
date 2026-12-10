@@ -169,8 +169,10 @@
     if (A.running) return toast('PC audio is already running. Stop it from the bar at the bottom first.');
     const P = prefs();
     const S = window.PanelApp.S;
-    const kind = el('select', {}, el('option', { value: 'mic' }, 'A microphone or line-in on this computer'), el('option', { value: 'system' }, 'The sound this computer is playing (music, videos)'));
-    kind.value = P.kind || 'mic';
+    const kind = el('select', {}, el('option', { value: 'mic' }, 'A microphone or line-in on this computer'), el('option', { value: 'system' }, 'The sound this computer is playing (music, videos)'),
+      el('option', { value: 'ma' }, 'Music Assistant (Home Assistant)'));
+    const ma = await api('ma').catch(() => null);
+    kind.value = ma?.config?.enabled ? 'ma' : P.kind || 'mic';
     const devSel = el('select', {}, el('option', { value: '' }, 'Default input (the system\'s main one)'));
     const fillDevices = async () => {
       try {
@@ -182,8 +184,47 @@
     if (navigator.mediaDevices?.enumerateDevices) fillDevices();
     const devRow = el('label', { class: 'field' }, 'Input', devSel, el('span', { class: 'hint' }, 'Tip: to use what the computer plays without screen sharing, pick "Stereo Mix" (Windows) or a loopback device like BlackHole (Mac) here.'));
     const sysHint = el('p', { class: 'hint' }, 'Your browser will ask what to share. On Windows choose Entire screen and tick "Share system audio". On a Mac, browsers can only share a tab\'s sound; use a loopback input instead for everything.');
-    const syncKind = () => { devRow.classList.toggle('hidden', kind.value !== 'mic'); sysHint.classList.toggle('hidden', kind.value !== 'system'); };
-    kind.onchange = syncKind; syncKind();
+    // Music Assistant: the panel joins it as a speaker, so it works without this page open and from any browser.
+    const mc = ma?.config || {};
+    const maServer = el('input', { type: 'text', value: mc.server || '', placeholder: 'Find it automatically' });
+    const maName = el('input', { type: 'text', value: mc.name || 'WLED lights', maxLength: 60 });
+    const maDelay = el('input', { type: 'range', min: -500, max: 1500, step: 10, value: mc.delayMs || 0 });
+    const maDelayTxt = el('span', { class: 'hint' });
+    const showDelay = () => { const v = Number(maDelay.value); maDelayTxt.textContent = v === 0 ? 'in step with Sendspin speakers' : v > 0 ? `${v} ms later` : `${-v} ms earlier`; };
+    maDelay.oninput = showDelay; showDelay();
+    const maAuto = el('input', { type: 'checkbox', checked: mc.autoStart !== false });
+    const maState = el('p', { class: 'hint' });
+    const maStatusText = st => !st ? 'The panel could not be reached.'
+      : !st.nodeOk ? '⚠ This panel runs on an old Node.js. Music Assistant needs Node 22 or newer (update the panel).'
+      : !st.config.enabled ? 'Not connected yet. Save to join Music Assistant.'
+      : st.connected ? `✓ Connected to ${st.server}. In Music Assistant, play to "${st.config.name}" (or add it to a group with your speakers).${st.playing ? ' ♪ Music is playing.' : ''}${st.lastError ? ' ⚠ ' + st.lastError : ''}`
+      : `Connecting... ${st.lastError || ''}`;
+    maState.textContent = maStatusText(ma);
+    const maOff = el('button', { type: 'button', class: 'btn ghost xs', onclick: async () => {
+      try { const st = await api('ma', 'PUT', { enabled: false }); maState.textContent = maStatusText(st); toast('Music Assistant is off. The lights player will disappear from Music Assistant.'); } catch (e) { toast(e.message, true); }
+    } }, 'Leave Music Assistant');
+    const maBox = el('div', {},
+      el('p', { class: 'hint' }, 'The panel shows up in Music Assistant as a speaker. Play music to it, or group it with your speakers, and the lights follow the music. No browser needs to stay open. In Music Assistant, the Sendspin player provider must be on.'),
+      maState,
+      el('label', { class: 'field' }, 'Name in Music Assistant', maName),
+      el('label', { class: 'field' }, 'Music Assistant address', maServer, el('span', { class: 'hint' }, 'Leave empty to find it on the network. Otherwise its IP, e.g. 192.168.1.20 (port 8927 is added).')),
+      el('div', { class: 'lrow' }, el('span', {}, 'Light timing'), maDelay, maDelayTxt),
+      el('p', { class: 'hint' }, 'Speakers that are not Sendspin (Cast, HEOS, Sonos...) play a little later than the lights. Slide right until the beat matches.'),
+      el('label', { class: 'chk' }, maAuto, ' Start the lights when music starts, stop them when it ends'),
+      mc.enabled ? maOff : null);
+    const okBtn = el('button', { class: 'btn primary', value: 'ok' }, 'Start');
+    const syncKind = () => {
+      const isMa = kind.value === 'ma';
+      devRow.classList.toggle('hidden', kind.value !== 'mic'); sysHint.classList.toggle('hidden', kind.value !== 'system'); maBox.classList.toggle('hidden', !isMa);
+      secureWarn?.classList.toggle('hidden', isMa || !!secure);
+      okBtn.textContent = isMa ? 'Save' : 'Start'; okBtn.disabled = !isMa && !secure;
+      dlgTitle.textContent = isMa ? '🎵 Lights follow Music Assistant' : '🎵 Use this computer\'s sound';
+      dlgIntro.textContent = isMa ? '' : 'The panel listens on this computer and makes your lights follow it. Keep this page open while it runs.';
+      dlgIntro.classList.toggle('hidden', isMa);
+    };
+    let secureWarn;
+    const dlgTitle = el('h3', {}), dlgIntro = el('p', { class: 'hint' });
+    kind.onchange = syncKind;
     const tgt = el('select', {}, el('option', { value: 'all' }, 'All controllers'), ...S.groups.map(g => el('option', { value: 'g:' + g.id }, 'Group: ' + g.name)));
     tgt.value = groupId ? 'g:' + groupId : P.target && [...tgt.options].some(o => o.value === P.target) ? P.target : 'all';
     const port = el('input', { type: 'number', class: 'num', value: P.port || 11988, min: 1024, max: 65535 });
@@ -211,22 +252,32 @@
     const syncMode = () => { ddpBox.classList.toggle('hidden', mode.value !== 'ddp'); syncBox.classList.toggle('hidden', mode.value !== 'sync'); };
     mode.onchange = syncMode; syncMode();
     const secure = window.isSecureContext && navigator.mediaDevices;
+    secureWarn = secure ? null : el('p', { class: 'warn-box' }, `Browsers only allow sound capture on the computer itself. Open http://localhost:${location.port || 8790} on the panel's computer and start it there. Or pick Music Assistant, which works from anywhere.`);
     dlg?.remove();
     dlg = el('dialog', { class: 'wide-dlg' }, el('form', { method: 'dialog' },
-      el('h3', {}, '🎵 Use this computer\'s sound'),
-      el('p', { class: 'hint' }, 'The panel listens on this computer and makes your lights follow it. Keep this page open while it runs.'),
-      secure ? null : el('p', { class: 'warn-box' }, `Browsers only allow sound capture on the computer itself. Open http://localhost:${location.port || 8790} on the panel's computer and start it there.`),
-      el('label', { class: 'field' }, 'Listen to', kind), devRow, sysHint,
+      dlgTitle, dlgIntro,
+      secureWarn,
+      el('label', { class: 'field' }, 'Listen to', kind), devRow, sysHint, maBox,
       el('label', { class: 'field' }, 'How', mode), ddpBox, syncBox,
       el('div', { class: 'lrow' }, el('span', {}, 'Sensitivity'), gain, el('label', { class: 'chk' }, autoGain, ' Auto gain')),
-      el('div', { class: 'dlg-actions' }, el('button', { class: 'btn ghost', value: 'cancel' }, 'Cancel'), el('button', { class: 'btn primary', value: 'ok', disabled: !secure }, 'Start'))));
+      el('div', { class: 'dlg-actions' }, el('button', { class: 'btn ghost', value: 'cancel' }, 'Cancel'), okBtn)));
     document.body.append(dlg);
+    syncKind();
     dlg.addEventListener('close', async () => {
       if (dlg.returnValue !== 'ok') return;
       const t = tgt.value === 'all' ? { all: true } : { groupId: tgt.value.slice(2) };
       savePrefs({ kind: kind.value, deviceId: devSel.value, target: tgt.value, port: Number(port.value), gain: Number(gain.value), autoGain: autoGain.checked, mode: mode.value, ddpEffect: fxSel.value, ddpPalette: palSel.value, multicast: multicast.checked });
       const theme = palSel._themes?.[palSel.value];
       const show = { source: 'builtin', effect: fxSel.value, palette: theme?.colors, paletteId: palSel.value || undefined, intensity: 0.5, speed: 1, brightness: 0.85 };
+      if (kind.value === 'ma') {
+        try {
+          const st = await api('ma', 'PUT', { enabled: true, server: maServer.value.trim(), name: maName.value.trim() || 'WLED lights', delayMs: Number(maDelay.value), autoStart: maAuto.checked,
+            mode: mode.value, target: tgt.value, port: Number(port.value) || 11988, multicast: multicast.checked, gain: Number(gain.value), autoGain: autoGain.checked, show });
+          toast(`Saved. In Music Assistant, play to "${st.config.name}" and the lights follow the music.`);
+          watchMa();
+        } catch (e) { toast(e.message, true); }
+        return;
+      }
       try {
         await startCapture({ kind: kind.value, deviceId: devSel.value || undefined, targets: t, port: Number(port.value) || 11988, gain: Number(gain.value), autoGain: autoGain.checked, mode: mode.value, multicast: multicast.checked, show });
         toast(mode.value === 'ddp' ? 'PC audio is on. The panel is drawing the lights from the sound.' : 'PC audio is on. Choose a sound-reactive effect on your lights.');
@@ -234,6 +285,30 @@
     });
     dlg.showModal();
   }
+
+  // A small bar while Music Assistant drives the lights, so it's clear why they move and how to stop them.
+  let maTimer = null;
+  function watchMa() {
+    clearTimeout(maTimer);
+    api('ma').then(st => {
+      const on = st.config.enabled && st.lightsOn;
+      let bar = $('#maBar');
+      if (!on) { bar?.remove(); }
+      else {
+        if (!bar) {
+          bar = el('div', { id: 'maBar', class: 'pca-bar' }, el('b', {}, '🎵 Music Assistant'), el('canvas', { width: 160, height: 34, class: 'pca-meter' }), el('span', { class: 'hint' }),
+            el('button', { class: 'btn ghost xs', onclick: () => api('ma/stop', 'POST').then(() => { $('#maBar')?.remove(); toast('Lights stopped. They start again with the next song.'); }).catch(e => toast(e.message, true)) }, '■ Stop'));
+          document.body.append(bar);
+        }
+        const cv = bar.querySelector('canvas'), ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, 160, 34);
+        (st.fft || []).forEach((v, i) => { const h = (v / 254) * 30; ctx.fillStyle = `hsl(${200 - i * 12},90%,60%)`; ctx.fillRect(i * 10 + 1, 32 - h, 8, h); });
+        bar.querySelector('.hint').textContent = st.playing ? `♪ ${st.config.name}` : 'Waiting for music';
+      }
+      if (st.config.enabled) maTimer = setTimeout(watchMa, on ? 250 : 5000);
+    }).catch(() => { maTimer = setTimeout(watchMa, 10000); });
+  }
+  watchMa();
 
   window.PanelPCAudio = { open: openDialog, stop: stopCapture, _A: A, _analyse: analyse };
 })();

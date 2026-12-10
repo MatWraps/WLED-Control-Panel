@@ -19,6 +19,7 @@ const perf = require('./lib/perf');
 const auth = require('./lib/auth');
 const pcaudio = require('./lib/pcaudio');
 pcaudio.onFrame(f => show.audioFrame(f)); // PC sound drives the panel's own sound effects too
+const musicAssistant = require('./lib/musicassistant');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -304,6 +305,17 @@ async function api(req, res, parts) {
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
+  if (resource === 'ma') {
+    // Music Assistant (Home Assistant) as the sound source: the panel joins it as a Sendspin player.
+    try {
+      if (!id && method === 'GET') return send(res, 200, musicAssistant.status());
+      if (!id && method === 'PUT') return send(res, 200, musicAssistant.configure(await readBody(req)));
+      if (id === 'discover' && method === 'GET') return send(res, 200, { servers: await musicAssistant.discoverServers() });
+      if (id === 'start' && method === 'POST') return send(res, 200, await musicAssistant.startNow());
+      if (id === 'stop' && method === 'POST') return send(res, 200, musicAssistant.stopNow());
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
   if (resource === 'security') {
     if (method === 'GET') return send(res, 200, auth.status(req));
     if (method === 'PUT') { try { auth.set(await readBody(req)); return send(res, 200, auth.status(req)); } catch (e) { return send(res, 400, { error: e.message }); } }
@@ -492,6 +504,7 @@ function start(onListening) {
     scheduler.start({ applyToDevices, show, studio });
     perf.start();
     backup.startDaily();
+    musicAssistant.init({ show, mapper, beforeChange: ids => autoBackup(ids, 'before-audio', 'Before switching to Music Assistant audio') });
     if (process.env.WLED_PANEL_NO_SCAN !== '1') runScan().then(s => console.log(`Startup scan found ${s.found} WLED device(s).`));
     if (onListening) onListening(PORT);
   });
