@@ -317,6 +317,7 @@ const call = async (p, method = 'GET', body) => {
   assert.strictEqual((await call('backups/..%2F..%2Fetc')).status, 404);
 
   // v0.6: performance
+  fakes.forEach(f => { f.dev.realtime = null; }); // let any earlier stream time out (realtime hides frame rate)
   const perfSt = (await call('performance?refresh=1')).body;
   const tree = perfSt.devices.find(d => d.id === ids[1]);
   assert.strictEqual(tree.level, 'crit', JSON.stringify(tree.warnings));
@@ -502,6 +503,66 @@ const call = async (p, method = 'GET', body) => {
   const look = cat.looks[cat.themes.find(t => t.id === 'xmas-candycane').looks[0]];
   const ap2 = await call('bulk/state', 'POST', { ids: 'all', state: { on: true, seg: { col: [[255, 0, 0], [255, 255, 255], [255, 0, 0]], fxName: look.fx, palName: 'Colors Only', sx: look.sx, ix: look.ix } } });
   assert.ok(ap2.body.results.every(r => r.ok), 'a look applies to everything');
+
+  // Native mode: controllers run the WLED effect themselves, the panel only sends effect numbers + a shared timebase
+  const ddpAt = () => fakes.map(f => f.dev.ddpPackets);
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', mode: 'stream', deviceIds: ids });
+  assert.strictEqual(sh.body.run, 'stream');
+  assert.ok(sh.body.bytesPerSec > 10000, 'a stream reports its network use');
+  await new Promise(r => setTimeout(r, 300));
+  let dv = (await call('drive')).body;
+  assert.ok(ids.every(id => dv.devices[id].mode === 'streamed' && dv.devices[id].by === 'Big show'), JSON.stringify(dv.devices));
+  assert.ok(dv.summary.streamed === 3 && dv.summary.bytesPerSec > 0);
+  const tb0 = fakes.map(f => f.dev.tbCount || 0);
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'plasma', mode: 'native', speed: 1, intensity: 0.5, brightness: 0.8, palette: [[255, 0, 0], [0, 0, 255]], deviceIds: ids });
+  assert.strictEqual(sh.status, 200, JSON.stringify(sh.body));
+  assert.strictEqual(sh.body.run, 'native');
+  assert.strictEqual(sh.body.targets.length, 0, 'nothing is streamed');
+  assert.ok(sh.body.native.length === 3 && sh.body.native.every(n => n.ok));
+  for (const f of fakes) {
+    assert.ok(f.dev.state.seg.every(sg => sg.fx === sim.EFFECTS.indexOf('Plasma') && sg.pal === 4 && sg.sx === 128 && sg.ix === 128), 'every segment runs Plasma natively');
+    assert.deepStrictEqual(f.dev.state.seg[0].col[1], [0, 0, 255]);
+    assert.strictEqual(f.dev.state.bri, 204);
+    assert.strictEqual(f.dev.realtime, null, 'leaves realtime mode at once');
+    assert.ok(f.dev.state.udpn.nn === undefined, 'nn is per call');
+  }
+  assert.ok(fakes.every((f, i) => f.dev.tbCount > tb0[i]), 'timebase sent to every controller');
+  const tbs = fakes.map(f => f.dev.timebase + Date.now());
+  assert.ok(Math.max(...tbs) - Math.min(...tbs) < 100, 'effect clocks line up: ' + tbs);
+  const ddp1 = ddpAt(); await new Promise(r => setTimeout(r, 300));
+  assert.deepStrictEqual(ddpAt(), ddp1, 'no DDP packets in native mode');
+  dv = (await call('drive')).body;
+  assert.ok(ids.every(id => dv.devices[id].mode === 'native' && dv.devices[id].by === 'Big show'), JSON.stringify(dv.devices));
+  assert.strictEqual(dv.summary.bytesPerSec, 0);
+  assert.strictEqual(dv.summary.load, 'light');
+  // Speed / intensity changes go out as numbers
+  sh = await call('show/update', 'POST', { speed: 3, intensity: 1 });
+  assert.ok(fakes.every(f => f.dev.state.seg[0].sx === 191 && f.dev.state.seg[0].ix === 255));
+  // Re-sync
+  const tb1 = fakes.map(f => f.dev.tbCount);
+  assert.ok((await call('show/resync', 'POST', {})).body.lastSync);
+  assert.ok(fakes.every((f, i) => f.dev.tbCount === tb1[i] + 1));
+  // Panel-only effects fall back to streaming, and say why
+  sh = await call('show/update', 'POST', { effect: 'snd-vu' });
+  assert.strictEqual(sh.body.run, 'stream'); assert.ok(/♪/.test(sh.body.whyStream));
+  sh = await call('show/start', 'POST', { source: 'custom', custom: fxBody, mode: 'native' });
+  assert.strictEqual(sh.body.run, 'stream'); assert.ok(sh.body.whyStream);
+  // Old presets with no mode keep streaming
+  assert.strictEqual((await call('show/start', 'POST', { source: 'builtin', effect: 'plasma' })).body.run, 'stream');
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'fire', mode: 'native', deviceIds: [ids[0]] });
+  assert.strictEqual(fakes[0].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Fire 2012'));
+  const stopped = (await call('show/stop', 'POST', {})).body;
+  assert.ok(stopped.native, 'stopping a native show is reported as native');
+  assert.strictEqual(fakes[0].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Fire 2012'), 'lights keep running the effect');
+  // Native names exist in WLED's effect list
+  const NATIVE = require('../lib/show').NATIVE;
+  for (const [k, n] of Object.entries(NATIVE)) assert.ok(n.fx.some(x => sim.EFFECTS.includes(x)), k + ' has a WLED effect');
+  // A controller streamed by another app shows up as streamed
+  fakes[1].dev.realtime = { buf: Buffer.alloc(fakes[1].dev.info.leds.count * 3), until: Date.now() + 60e3 };
+  await require('../lib/perf').poll();
+  dv = (await call('drive')).body;
+  assert.strictEqual(dv.devices[ids[1]].mode, 'streamed'); assert.strictEqual(dv.devices[ids[1]].by, 'another app');
+  fakes[1].dev.realtime = null;
 
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');

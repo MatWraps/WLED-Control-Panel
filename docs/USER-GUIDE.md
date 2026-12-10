@@ -1,6 +1,6 @@
 # WLED Control Panel user guide
 
-**Version 2.0** · One control panel for every WLED controller in your home.
+**Version 2.3** · One control panel for every WLED controller in your home.
 
 ![WLED Control Panel](promo/feature-1-overview.jpg)
 
@@ -18,18 +18,19 @@ Found a bug or have an idea? [Open an issue on GitHub](https://github.com/MatWra
 4. [Home](#home)
 5. [Controlling one controller](#controlling-one-controller)
 6. [Groups](#groups)
-7. [Themes](#themes)
-8. [Music](#music)
-9. [My house](#my-house)
-10. [Big show](#big-show)
-11. [Create](#create)
-12. [Map lights](#map-lights)
-13. [Schedules](#schedules)
-14. [Health](#health)
-15. [Backups](#backups)
-16. [Remote access and password](#remote-access-and-password)
-17. [Troubleshooting](#troubleshooting)
-18. [Sending feedback](#sending-feedback)
+7. [Native or streamed: how your lights are driven](#native-or-streamed-how-your-lights-are-driven)
+8. [Themes](#themes)
+9. [Music](#music)
+10. [My house](#my-house)
+11. [Big show](#big-show)
+12. [Create](#create)
+13. [Map lights](#map-lights)
+14. [Schedules](#schedules)
+15. [Health](#health)
+16. [Backups](#backups)
+17. [Remote access and password](#remote-access-and-password)
+18. [Troubleshooting](#troubleshooting)
+19. [Sending feedback](#sending-feedback)
 
 ---
 
@@ -166,8 +167,9 @@ Home is where most days start and end.
   ![Selecting several controllers](guide/select.jpg)
 
 - **🎨 Themes** opens ready-made looks for everything at once.
+- **⚡ All native** / **📡 Streaming to…** shows at a glance how your lights are being driven and how busy the WiFi is. Tap it for the full list. See [Native or streamed](#native-or-streamed-how-your-lights-are-driven).
 - **Quick groups** suggests groups from words your controllers share, so every controller with "Tree" in its name can become a "Trees" group with one tap.
-- **Groups** and **Devices:** one card each. A card has an on/off switch, a brightness slider, its current colors, and a small live strip showing what the lights are doing right now. Tap a card to open its full controls.
+- **Groups** and **Devices:** one card each. A card has an on/off switch, a brightness slider, its current colors, a **⚡ Native** or **📡 Streamed** badge, and a small live strip showing what the lights are doing right now. Tap a card to open its full controls.
 
 **Renaming:** tap the ✎ next to a name. By default the new name is also saved on the controller itself, so WLED's own app shows the same name. Untick that option to change the name only in the panel.
 
@@ -178,6 +180,8 @@ Home is where most days start and end.
 Tap any device card to open it.
 
 ![A controller opened](guide/dev.jpg)
+
+If the controller is being streamed (for example by a Big show), an orange note at the top says so, because changes you make here won't show until the stream stops. Press **Stop the stream** to take control again. A green **⚡ Native** note means the controller is running its own effect.
 
 At the top is a **live preview** that shows what the LEDs are doing right now, drawn to look like your real hardware (strip, bullet pixels, C9 bulbs and so on). Below it are the power switch, brightness, and **Apply to**, which lets you change all segments at once or just one.
 
@@ -224,6 +228,40 @@ Open a group like a controller. Its preview shows every member, and changes go t
 - **Audio sync:** see [Music](#music).
 - **Delete group** removes the group only. Your controllers aren't changed.
 
+The group card shows **⚡ Native** when every member runs its own effect, **📡 Streamed** when all of them are being streamed, and **🔀 Mixed** when it's some of each.
+
+---
+
+## Native or streamed: how your lights are driven
+
+The panel can drive your lights in two ways. The panel always shows which way each controller is being driven, so you never have to guess.
+
+| | ⚡ Native | 📡 Streamed |
+|---|---|---|
+| **What happens** | Each controller runs a WLED effect itself. The panel only sends a short command ("effect 63, these colors, this speed") when something changes. | The panel draws every frame and sends every LED's color to the controller about 30 times a second. |
+| **WiFi use** | Almost none: a few hundred bytes per change. | Heavy: about 3 bytes per LED, 30 times a second (a 600-LED tree is about 55 KB/s). |
+| **If the panel's computer is off** | Lights keep going. | Lights go back to their own effect after a few seconds. |
+| **Many controllers** | Scales to as many as you like. | More controllers means more WiFi traffic. If lights stutter or freeze, you're probably streaming too much. |
+| **Effects across the house** | Each controller runs its own copy of the effect, sized to its own lights. Effects don't flow from one prop to the next. | One picture across the whole house: a wave really travels from the porch to the trees. |
+| **Used by** | Everything on Home, the Effects and Themes tabs, groups, schedules, Big show set to **⚡ Each controller**, and Music in **⚡ Native** mode. | Big show set to **📡 Panel streams**, your own Create effects, Follow a master, the ♪ sound effects, Map lights, and other apps such as xLights. |
+
+**Where to see it:**
+
+- **Home:** the chip next to **🎨 Themes** says **⚡ All native · WiFi light**, or **📡 Streaming to 3 of 6 · 99 KB/s** while something streams. It turns orange while streaming.
+- **Cards:** every controller and group card has a **⚡ Native**, **📡 Streamed** or **🔀 Mixed** badge. A streamed badge also says what is streaming, such as **Big show**.
+- **Open controller or group:** a note at the top says how it's driven, with a **Stop the stream** button when the panel is the one streaming.
+- **Big show:** its badge reads **⚡ Native** or **📡 Streaming**.
+
+![Two controllers streamed by a Big show, the rest native](guide/drive.jpg)
+
+Tap the chip on Home for the full list: every controller, how it's driven, by what, and how much network the panel is using right now.
+
+![How your lights are driven](guide/drivelist.jpg)
+
+**Streamed by another app:** if a controller is in WLED's realtime mode but the panel isn't the one streaming (xLights, Home Assistant, Hyperion and so on), it shows **📡 Streamed · another app**. Turn the stream off in that app to get control back.
+
+**Which should I use?** Native for everyday looks and for big setups with lots of controllers. Streamed only when you want one effect to flow across the whole house, or for effects only the panel can draw.
+
 ---
 
 ## Themes
@@ -255,8 +293,8 @@ Pick **Music** in the menu (or **🖥 Use this computer's sound** in a group's A
 1. **Listen to:** a microphone or line-in on the computer, or the sound the computer is playing. For the second, Chrome or Edge asks you to share a tab or screen; tick **Share system audio**.
    To use what the computer plays without screen sharing, pick "Stereo Mix" (Windows) or a loopback device like BlackHole (Mac) as the input.
 2. **How:**
-   - **Panel draws it** (recommended, lowest lag): the panel turns the sound into light itself and streams it to every light placed in [My house](#my-house). Pick a **Sound effect** (spectrum bars, VU meter, beat ripples, whole-house pulse, bass flash, frequency colors) and **Colors**.
-   - **WLED effects:** the sound data is sent to your controllers, and they run their own sound-reactive effects.
+   - **📡 Streamed** (lowest lag): the panel turns the sound into light itself and streams it to every light placed in [My house](#my-house). Pick a **Sound effect** (spectrum bars, VU meter, beat ripples, whole-house pulse, bass flash, frequency colors) and **Colors**. Uses the most WiFi.
+   - **⚡ Native:** only the sound data (a tiny packet about 40 times a second) is sent to your controllers, and they run their own WLED sound-reactive effects. Much lighter on WiFi, so it's the better choice with many controllers.
 3. Set **Sensitivity** (or leave **Auto gain** on) and press **Start**.
 
 **Important:** browsers only allow sound capture on the computer itself. Open the panel at `http://localhost:8790` on the panel's computer and keep that page open while it runs.
@@ -327,21 +365,28 @@ Big show treats your whole house as one big screen. Pick **Big show** in the men
 
 ![Big show](guide/show.jpg)
 
-1. Pick a source:
-   - **Built-in:** effects drawn across the house, such as rainbow sweep, color wave, candy stripes, fire, snowfall, twinkle, plasma, ripples, radar and bouncing ball. Pick **Colors** from any theme.
-   - **My effects:** animations you made in [Create](#create).
-   - **Follow a master:** whatever one controller is playing (a 2D matrix effect looks best) is stretched across all the others.
-2. Choose **Front view** (the effect plays across the front of the house) or **Top-down** (across the yard).
-3. Adjust **Speed**, **Intensity**, **Size** and **Brightness**. Changes apply live.
-4. Press **Start**.
+1. Choose where it **Runs on** (see [Native or streamed](#native-or-streamed-how-your-lights-are-driven)):
+   - **⚡ Each controller** (the default): every controller runs the WLED version of the effect on its own lights, sized to however many LEDs it has. Almost no WiFi use, it keeps going if the panel's computer is off, and it works with any number of controllers. Each prop runs its own copy, so the effect doesn't flow from prop to prop. You don't even need to place your lights in My house for this: without a layout it runs on every controller.
+   - **📡 Panel streams:** the panel draws one picture across the whole house and sends every pixel, so effects flow from prop to prop. Heavy on WiFi, and the panel's computer has to stay on.
+2. Pick a source:
+   - **Built-in:** rainbow sweep, color wave, candy stripes, color wipe, spotlight, plasma, ripples, radar, fire, snowfall, twinkle, bouncing ball and rising bands all run natively (each one uses the closest WLED effect, such as Plasma, Ripple, Fire 2012 or Twinklefox). The ♪ sound effects are always streamed. Pick **Colors** from any theme.
+   - **My effects:** animations you made in [Create](#create). Always streamed.
+   - **Follow a master:** whatever one controller is playing (a 2D matrix effect looks best) is stretched across all the others. Always streamed.
+
+   If you pick **⚡ Each controller** with something that can only be streamed, an orange line says so and why, and the show streams instead.
+3. For streamed shows, choose **Front view** (the effect plays across the front of the house) or **Top-down** (across the yard).
+4. Adjust **Speed**, **Intensity**, **Size** (streamed only) and **Brightness**. Changes apply live: in native mode each change is one short command per controller.
+5. Press **Start**. The badge shows **⚡ Native** or **📡 Streaming**.
 
 **☆ Save preset** saves the current settings, so you can play them again, or use them in a playlist or schedule.
 
-Press **Stop** (or **■ Stop big show** on Home) to end it. Your controllers go back to their own effects a few seconds later.
+Press **Stop** (or **■ Stop big show** on Home) to end it. After a streamed show, your controllers go back to their own effects a few seconds later. After a native show, they keep showing the effect until you change them.
+
+**Keeping native shows in step:** when a native show starts, the panel gives every controller the same effect clock, so the same effect moves together on every prop. Controller clocks drift apart very slowly, so the panel lines them up again every minute (a tiny message). Press **⟳ Re-sync** to line them up right away. Random effects such as twinkle and fire still sparkle differently on each controller, which is normal.
 
 ![A Big show running, panel hidden](guide/showfront.jpg)
 
-**Good to know:** during a show, the panel draws every frame and streams it to your controllers 30 times a second (using WLED's DDP protocol). The computer running the panel has to stay on, but the browser can be closed.
+**Good to know:** during a streamed show, the panel draws every frame and streams it to your controllers 30 times a second (using WLED's DDP protocol). The computer running the panel has to stay on, but the browser can be closed. Presets saved before version 2.3 keep streaming, as they always did; open one, switch it to **⚡ Each controller** and save it again to make it native.
 
 ---
 
@@ -490,7 +535,10 @@ Pick **Remote access** in the menu.
 | A phone can't open the panel | Use the computer's IP address, not `localhost`, and make sure the phone is on the home WiFi. On Windows, check your WiFi is set as a **Private** network: the installer only opens the firewall for private networks. On a Mac, check WLED Panel is allowed under **System Settings > Privacy & Security > Local Network**. |
 | Tips keep popping up, or I want them back | **Hide all tips** on any tip turns them off. **?** turns them back on or replays them. |
 | No sound-reactive effects are listed | The controller needs a WLED build with AudioReactive. If it has one, close the controller and open it again after a few seconds; busy controllers sometimes answer slowly. |
-| Music is laggy | Use **Panel draws it** in Music. Avoid multicast on WiFi. |
+| Music is laggy | Use **📡 Streamed** in Music. Avoid multicast on WiFi. |
+| Lights stutter, freeze or drop out during a show | Too much is being streamed for your WiFi. Check the chip on Home: run Big show on **⚡ Each controller**, or use **⚡ Native** in Music. |
+| My changes don't show on a controller | Its card probably says **📡 Streamed**. Open it and press **Stop the stream**, or stop the Big show. |
+| Native effects on different props are out of step | Press **⟳ Re-sync** in Big show. Make sure all the controllers have the same effect, speed and segments. |
 | Music won't start | Open the panel at `http://localhost:8790` on the panel's computer itself. Browsers block sound capture from other addresses. |
 | Big show doesn't light something | Check it's placed in My house, ticked in the list, and its controller is online. |
 | Map lights finds no lights | Film at dusk or later, hold the camera still, start recording before the countdown ends, and keep recording until the flashing stops. Try **Slow** in Timing. |

@@ -230,7 +230,7 @@
     const port = el('input', { type: 'number', class: 'num', value: P.port || 11988, min: 1024, max: 65535 });
     const gain = el('input', { type: 'range', min: 0.3, max: 3, step: 0.05, value: P.gain || 1 });
     const autoGain = el('input', { type: 'checkbox', checked: P.autoGain !== false });
-    const mode = el('select', {}, el('option', { value: 'ddp' }, 'Panel draws it and streams over DDP (lowest lag, uses your Layout)'), el('option', { value: 'sync' }, 'WLED effects on each controller (audio sync)'));
+    const mode = el('select', {}, el('option', { value: 'ddp' }, '📡 Streamed: the panel draws it (lowest lag, heavier WiFi)'), el('option', { value: 'sync' }, '⚡ Native: each controller runs its own sound effect (light WiFi)'));
     mode.value = P.mode || 'ddp';
     const showSt = await api('show').catch(() => ({ effects: {}, audioEffects: [] }));
     const fxSel = el('select', {}, ...(showSt.audioEffects || []).map(k => el('option', { value: k }, (showSt.effects[k] || k).replace(/^♪\s*/, ''))));

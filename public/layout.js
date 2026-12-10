@@ -1047,13 +1047,33 @@
   }
 
   // ---------- Big show (layout-wide matrix effects) ----------
-  const SH = { source: 'builtin', view: 'front', status: null, themes: null };
+  // mode: where the effect runs. 'native' = each controller runs the WLED version itself (light on WiFi), 'stream' = the
+  // panel draws every pixel and streams it. Remembered on this device.
+  const SH = { source: 'builtin', view: 'front', status: null, themes: null, mode: localStorage.getItem('wledpanel.showMode') || 'native' };
+  // Would the current pick run natively? (Mirrors nativeSupport in lib/show.js.)
+  const canNative = () => SH.source === 'builtin' && (SH.status?.nativeEffects || []).includes($('#showFx').value);
+  function renderMode() {
+    setToggle('showMode', SH.mode);
+    const native = SH.mode === 'native' && canNative();
+    const why = SH.source === 'custom' ? 'your own Create effects are painted LED by LED across the layout'
+      : SH.source === 'master' ? 'following a master copies its live picture to the others'
+        : (SH.status?.audioEffects || []).includes($('#showFx').value) ? 'the ♪ sound effects are drawn by the panel (for sound on the controllers themselves, use ♫ PC audio with "⚡ Native")'
+          : 'this effect has no WLED version yet';
+    $('#showModeHint').textContent = SH.mode === 'native'
+      ? (native ? '⚡ Each controller runs the WLED version of this effect on its own lights, sized to fit. Almost no WiFi use and keeps going if the panel is off. Each prop runs its own copy, kept in step by the panel.'
+        : `📡 This one will be streamed anyway: ${why}.`)
+      : '📡 The panel draws one picture across the whole house and sends every pixel 30 times a second, so effects flow from prop to prop. Heavy on WiFi; the panel has to stay on.';
+    $('#showModeHint').classList.toggle('warn', SH.mode === 'native' && !native);
+    // Size and front/top only matter when the panel draws the picture.
+    $('#showScaleRow').classList.toggle('hidden', SH.source !== 'builtin' || native);
+    $('#showView').classList.toggle('hidden', native);
+  }
   const showVal = () => {
     const pal = SH.themes?.[$('#showPal').value];
     return {
       source: SH.source, effect: $('#showFx').value, paletteId: $('#showPal').value || undefined, masterId: $('#showMaster').value, customId: $('#showCustom').value || undefined, view: SH.view,
       speed: Number($('#showSpeed').value), intensity: Number($('#showInt').value), scale: Number($('#showScale').value), brightness: Number($('#showBri').value),
-      palette: pal ? pal.colors : undefined,
+      palette: pal ? pal.colors : undefined, mode: SH.mode,
     };
   };
   async function showCall(path, body) {
@@ -1064,13 +1084,19 @@
   }
   function renderShowStatus(st) {
     SH.status = st;
-    $('#showState').textContent = st.running ? 'Running' : 'Stopped';
+    const nat = st.running && st.run === 'native';
+    $('#showState').textContent = !st.running ? 'Stopped' : nat ? '⚡ Native' : '📡 Streaming';
     $('#showState').className = 'badge' + (st.running ? ' on' : '');
-    $('#showInfo').textContent = st.running
-      ? `Streaming to ${st.targets.length} controller(s): ${st.targets.map(t => t.name).join(', ')}.${st.opts.source === 'master' && !st.masterLive ? ' Waiting for the master\'s live picture...' : ''}${st.lastError ? ' Last error: ' + st.lastError : ''}`
-      : 'Controllers go back to their own effects a few seconds after you stop.';
+    $('#showState').title = !st.running ? '' : nat ? 'Each controller is running the effect itself' : 'The panel is sending every pixel';
+    const okN = (st.native || []).filter(n => n.ok);
+    $('#showInfo').textContent = !st.running
+      ? (SH.lastStopNative ? 'Stopped. The controllers keep showing the effect until you change them.' : 'Streamed shows: controllers go back to their own effects a few seconds after you stop.')
+      : nat
+        ? `⚡ Running on ${okN.length} controller(s) by themselves: ${okN.map(n => n.name).join(', ')}. Network use: a few bytes per change, timing re-synced every minute.${st.lastError ? ' ' + st.lastError + '.' : ''}`
+        : `📡 Streaming to ${st.targets.length} controller(s): ${st.targets.map(t => t.name).join(', ')} (about ${Math.round((st.bytesPerSec || 0) / 1000)} KB/s).${st.opts.source === 'master' && !st.masterLive ? ' Waiting for the master\'s live picture...' : ''}${st.lastError ? ' Last error: ' + st.lastError : ''}`;
+    $('#showResync').classList.toggle('hidden', !nat);
     const sndFx = SH.source === 'builtin' && (st.audioEffects || []).includes($('#showFx')?.value);
-    if (sndFx && !st.soundLive) $('#showInfo').textContent += ' ♪ This effect follows sound: start ♫ PC audio (on the panel computer) and pick "Panel draws it".';
+    if (sndFx && !st.soundLive) $('#showInfo').textContent += ' ♪ This effect follows sound: start ♫ PC audio (on the panel computer) and pick "📡 Streamed".';
     if (st.running && st.playlist) {
       const p = st.playlist;
       $('#showInfo').textContent = `Playlist "${p.name}": now ${p.current?.name || '...'} (${p.remaining}s left)${p.shuffle ? ', shuffled' : ''}. ` + $('#showInfo').textContent;
@@ -1079,6 +1105,7 @@
     if (st.intensityLabels) SH.intLabels = st.intensityLabels;
     showLabels();
     $('#lvShow').textContent = st.running ? '■ Big show' : '▶ Big show';
+    window.PanelApp?.refreshDrive?.();
     $('#quickShow')?.classList.toggle('hidden', !st.running);
   }
   async function openShow() {
@@ -1106,6 +1133,7 @@
     $('#showIntName').textContent = lab ? `Intensity (${lab.toLowerCase()})` : 'Intensity';
     $('#showIntRow').classList.toggle('hidden', SH.source !== 'builtin');
     $('#showScaleRow').classList.toggle('hidden', SH.source !== 'builtin');
+    renderMode();
   }
   async function loadCustomList() {
     try {
@@ -1136,6 +1164,7 @@
     if (o.scale != null) $('#showScale').value = o.scale;
     if (o.brightness != null) $('#showBri').value = o.brightness;
     if (o.view) { SH.view = o.view; setToggle('showView', SH.view); }
+    SH.mode = o.mode === 'stream' || !o.mode ? 'stream' : 'native'; // presets saved before native mode existed were streamed
     if (o.paletteId && SH.themes?.[o.paletteId]) $('#showPal').value = o.paletteId;
     showLabels();
   }
@@ -1153,6 +1182,10 @@
       setSource(b.dataset.v);
       if (SH.status?.running) start();
     }));
+    document.querySelectorAll('#showMode button').forEach(b => b.addEventListener('click', () => {
+      SH.mode = b.dataset.v; localStorage.setItem('wledpanel.showMode', SH.mode); renderMode(); liveUpdate();
+    }));
+    $('#showResync').addEventListener('click', async () => { try { renderShowStatus(await showCall('/resync', {})); window.PanelApp.toast('Timing lined up on every controller'); } catch (e) { window.PanelApp.toast(e.message, true); } });
     document.querySelectorAll('#showView button').forEach(b => b.addEventListener('click', () => { SH.view = b.dataset.v; setToggle('showView', SH.view); liveUpdate(); }));
     ['#showFx', '#showPal', '#showSpeed', '#showInt', '#showScale', '#showBri'].forEach(q => $(q).addEventListener('input', () => { showLabels(); liveUpdate(); }));
     $('#showCustom').addEventListener('change', () => SH.status?.running && start());
@@ -1176,8 +1209,9 @@
       try { renderShowStatus(await showCall('/start', showVal())); } catch (e) { window.PanelApp.toast(e.message, true); }
     };
     $('#showStart').addEventListener('click', start);
-    $('#showStop').addEventListener('click', async () => { await showCall('/stop', {}); renderShowStatus(await showCall('')); });
-    $('#quickShow')?.addEventListener('click', async () => { await showCall('/stop', {}); renderShowStatus(await showCall('')); });
+    const stop = async () => { const r = await showCall('/stop', {}); SH.lastStopNative = !!r.native; renderShowStatus(await showCall('')); };
+    $('#showStop').addEventListener('click', stop);
+    $('#quickShow')?.addEventListener('click', stop);
     showLabels();
     showCall('').then(renderShowStatus).catch(() => {});
     // Keep the status fresh while the panel is visible.

@@ -20,6 +20,7 @@ const auth = require('./lib/auth');
 const pcaudio = require('./lib/pcaudio');
 pcaudio.onFrame(f => show.audioFrame(f)); // PC sound drives the panel's own sound effects too
 const musicAssistant = require('./lib/musicassistant');
+const drive = require('./lib/drive');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -37,6 +38,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 store.load();
+show.setApplier(applyToDevices); // native Big shows send effect numbers through the same path as the Effects tab
 let scanState = { running: false, lastRun: null, found: 0, error: null };
 
 function send(res, status, body) {
@@ -242,13 +244,16 @@ async function api(req, res, parts) {
     }
   }
 
+  if (resource === 'drive' && method === 'GET') return send(res, 200, drive.status()); // native vs streamed, per controller
+
   if (resource === 'show') {
     // Layout-wide matrix shows streamed over DDP.
     try {
       if (!id && method === 'GET') return send(res, 200, show.status());
       if (id === 'start' && method === 'POST') { const b = await readBody(req); if (mapper.status().active) mapper.stop(); return send(res, 200, await show.start(b)); }
-      if (id === 'update' && method === 'POST') return send(res, 200, show.update(await readBody(req)));
+      if (id === 'update' && method === 'POST') return send(res, 200, await show.update(await readBody(req)));
       if (id === 'stop' && method === 'POST') return send(res, 200, show.stop());
+      if (id === 'resync' && method === 'POST') { await show.syncTimebase(); return send(res, 200, show.status()); }
       if (id === 'playlist' && method === 'POST') {
         const { playlistId } = await readBody(req);
         const pl = studio.get('playlists', playlistId);

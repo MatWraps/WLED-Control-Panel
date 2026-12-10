@@ -56,7 +56,9 @@ function makeDevice(i, port) {
 function applyState(dev, patch) {
   const s = dev.state;
   for (const k of ['on', 'bri', 'transition', 'ps', 'mainseg']) if (patch[k] !== undefined) s[k] = patch[k] === 't' ? !s[k] : patch[k];
-  if (patch.udpn) Object.assign(s.udpn, patch.udpn);
+  if (patch.udpn) { const { nn, ...u } = patch.udpn; Object.assign(s.udpn, u); } // nn applies to this call only
+  if (patch.tb !== undefined) { dev.timebase = Number(patch.tb) - Date.now(); dev.tbCount = (dev.tbCount || 0) + 1; } // effect clock, like WLED
+  if (patch.live === false) dev.realtime = null; // leave realtime mode right away
   if (patch.nl) Object.assign(s.nl, patch.nl);
   const segs = patch.seg === undefined ? [] : [].concat(patch.seg);
   for (const p of segs) {
@@ -230,7 +232,7 @@ function start(i, port) {
       return { ...dev.info, u: arInfo(dev), freeheap: Math.round(P.heap + wob * 1500), maxalloc: Math.round(P.heap * 0.6), uptime: up,
         leds: { ...dev.info.leds, fps: Math.max(1, Math.round(P.fps + wob * 2)), pwr: Math.min(ma, dev.info.leds.maxpwr), maxpwr: dev.info.leds.maxpwr },
         wifi: { bssid: 'AA:BB:CC:DD:EE:FF', rssi: P.rssi, signal: Math.max(0, Math.min(100, 2 * (P.rssi + 100))), channel: 6 },
-        fs: { u: P.fsu, t: 983, pmt: 0 } };
+        fs: { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until) };
     };
     if (url === '/presets.json' && req.method === 'GET') return json(dev.presets);
     if (url === '/upload' && req.method === 'POST') {
