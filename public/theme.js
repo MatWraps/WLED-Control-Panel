@@ -27,7 +27,10 @@
   ];
 
   const KEY = 'wledpanel.theme';
-  const settings = Object.assign({ theme: 'auto', mode: 'auto', motion: 'on' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+  // mode: 'system' follows the device's light/dark setting, 'auto' goes dark at sunset, or always 'light' / 'dark'.
+  const settings = Object.assign({ theme: 'auto', mode: 'system', motion: 'on' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+  const sysDark = window.matchMedia('(prefers-color-scheme: dark)');
+  let sun = null; // today's sunrise/sunset from the panel's location (Schedules), when it has one
   let suggestions = null;
   // Preview other dates/times with ?date=2026-07-04&hour=21 in the URL.
   const qs = new URLSearchParams(location.search);
@@ -56,8 +59,11 @@
   }
 
   function isDark(now) {
-    if (settings.mode !== 'auto') return settings.mode === 'dark';
+    if (settings.mode === 'light' || settings.mode === 'dark') return settings.mode === 'dark';
+    if (settings.mode === 'system' && !qs.get('hour')) return sysDark.matches;
     const h = now.getHours() + now.getMinutes() / 60;
+    const toH = s => { const [a, b] = String(s || '').split(':').map(Number); return Number.isFinite(a) ? a + (b || 0) / 60 : null; };
+    if (sun && toH(sun.sunrise) != null && toH(sun.sunset) != null && !qs.get('date')) return h < toH(sun.sunrise) || h >= toH(sun.sunset);
     // Rough daylight window that shifts with the season (northern hemisphere).
     const doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
     const swing = Math.cos(((doy - 172) / 365) * 2 * Math.PI); // 1 at midsummer, -1 at midwinter
@@ -271,7 +277,10 @@
     sel.replaceChildren(new Option(`Automatic (by date): ${THEMES[autoTheme(nowFn())].label}`, 'auto'),
       ...Object.entries(THEMES).map(([id, t]) => new Option(`${t.icon} ${t.label}`, id)));
     sel.value = settings.theme;
-    document.getElementById('modeSel').value = settings.mode;
+    const ms = document.getElementById('modeSel');
+    ms.options[0].textContent = `Match my device (${sysDark.matches ? 'dark' : 'light'} right now)`;
+    ms.options[1].textContent = sun?.sunset ? `By time of day (dark from sunset, ${sun.sunset}, to sunrise, ${sun.sunrise})` : 'By time of day (dark after sunset)';
+    ms.value = settings.mode;
     document.getElementById('motionSel').value = settings.motion;
     dlg.showModal();
   }
@@ -284,6 +293,11 @@
     apply();
     fetch('api/suggestions/palettes' + (qs.get('date') ? '?date=' + qs.get('date') : '')).then(r => r.json()).then(s => { suggestions = s; current = null; apply(); }).catch(() => {});
     setInterval(apply, 60e3); // day/night switch and date changes
+    // Follow the device's light/dark setting the moment it changes.
+    sysDark.addEventListener?.('change', () => { if (settings.mode === 'system') { current = null; apply(); } });
+    // Real sunrise/sunset for "by time of day", once a location is set under Schedules.
+    const loadSun = () => fetch('api/schedules/sun?days=1').then(r => r.json()).then(j => { sun = j?.days?.[0] || null; current = null; apply(); }).catch(() => {});
+    loadSun(); setInterval(loadSun, 3 * 3600e3);
     reduce.addEventListener?.('change', () => { current = null; apply(); });
   }
 

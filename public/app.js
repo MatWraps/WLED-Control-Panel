@@ -839,7 +839,7 @@ function drawBig(canvas) {
         const ly = out.y + out.rows * out.rowH + 9;
         const txt = `${b.outputs.length > 1 ? `Output ${out.index + 1} · ` : ''}${out.typeName || ''}${pins} · ${out.len} LEDs`;
         const hot = Preview.hover && Preview.hover.id === b.id && Preview.hover.index === out.index;
-        ctx.font = '10px system-ui'; ctx.fillStyle = hot ? '#c3c9d6' : '#7f879a';
+        ctx.font = '10px system-ui'; ctx.fillStyle = hot ? '#d6dbe6' : '#9aa2b5';
         ctx.fillText(txt, 4, ly);
         const tw = ctx.measureText(txt).width;
         // Clickable: change how this output's LEDs look in the preview.

@@ -190,7 +190,34 @@
     side.querySelector('[data-nav="show"]').classList.toggle('running', running);
   }
 
+  // Click (or tap) outside a popup to close it, like pressing Cancel. The press has to start and end
+  // outside, so dragging a slider or selecting text out of a popup never closes it by accident.
+  function closeOnBackdrop() {
+    let downOut = null;
+    const outside = (dlg, e) => {
+      if (!dlg || e.target !== dlg) return false; // clicks on the backdrop land on the <dialog> itself
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    document.addEventListener('pointerdown', e => {
+      const dlg = e.target.closest?.('dialog[open]');
+      downOut = outside(dlg, e) ? dlg : null;
+      // The device/group sheet is a full-screen panel: tapping the dimmed area around it goes back.
+      if (e.target.id === 'sheet') downOut = e.target;
+    }, true);
+    document.addEventListener('click', e => {
+      const target = downOut; downOut = null;
+      if (!target) return;
+      if (target.id === 'sheet') { if (e.target === target) $('#sheetClose')?.click(); return; }
+      if (!outside(target, e)) return;
+      const ev = new Event('cancel', { cancelable: true });
+      target.dispatchEvent(ev);
+      if (!ev.defaultPrevented && target.open) target.close('cancel');
+    }, true);
+  }
+
   function init() {
+    closeOnBackdrop();
     build();
     refresh();
     setInterval(refresh, 500);
