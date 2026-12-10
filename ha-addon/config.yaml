@@ -1,5 +1,5 @@
 name: WLED Control Panel
-version: "2.1.0"
+version: "2.2.0"
 slug: wled_control_panel
 description: One panel for all your WLED controllers - effects, groups, house layout, big shows and schedules.
 url: https://github.com/MatWraps/wled-control-panel
