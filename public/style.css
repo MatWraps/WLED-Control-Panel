@@ -811,3 +811,5 @@ label.giveway input { margin-top: 3px; flex: none; }
 .dot.upd { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 pre.code { margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 12px; overflow-x: auto; white-space: pre; }
 .hint.warn { color: #ffb347; }
+#scenesView .sched-head { background: color-mix(in srgb, var(--bg, #0b0e15) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); margin: 0 -16px; padding: 8px 16px; }
+.sn-wled-head h3 { margin: 18px 0 0; }

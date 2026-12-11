@@ -858,6 +858,50 @@ const call = async (p, method = 'GET', body) => {
     assert.strictEqual((await call(`schedules/${scS2.id}/run`, 'POST', {})).body.devices, 1);
     await call('schedules/' + scS.id, 'DELETE'); await call('schedules/' + scS2.id, 'DELETE');
 
+    // Presets saved in the WLED app become scenes: one per name across controllers, kept in sync
+    {
+      const W = () => (call('scenes')).then(r => r.body.scenes.filter(x => x.wled));
+      let r0 = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.strictEqual(r0.controllers, 3);
+      let ws = await W();
+      const warm = ws.find(x => x.name === 'Warm white');
+      assert.ok(warm, 'WLED preset imported');
+      assert.deepStrictEqual(warm.targets.devices.sort(), ids.slice(0, 3).sort(), 'same name on every controller = one scene');
+      assert.strictEqual(warm.look.kind, 'wledPreset'); assert.strictEqual(warm.favorite, false);
+      assert.deepStrictEqual(warm.look.psBy, Object.fromEntries(ids.slice(0, 3).map(id => [id, 1])));
+      assert.strictEqual(ws.filter(x => x.name === 'Warm white').length, 1);
+      r0 = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.deepStrictEqual([r0.added, r0.updated, r0.removed], [0, 0, 0], 'no duplicates on the next scan');
+      // A preset only on one controller, under another number; one removed from a controller
+      fakes[0].dev.presets[7] = { n: 'Roof chase', on: true, seg: [{ id: 0, col: [[0, 0, 255]] }] };
+      fakes[1].dev.presets[9] = { n: 'warm  WHITE', on: true };
+      delete fakes[2].dev.presets[2];
+      r0 = (await call('scenes/sync-wled', 'POST', {})).body;
+      ws = await W();
+      const roof = ws.find(x => x.name === 'Roof chase');
+      assert.deepStrictEqual(roof.targets.devices, [ids[0]]); assert.strictEqual(roof.look.ps, 7); assert.deepStrictEqual(roof.colors, ['#0000ff']);
+      assert.strictEqual(ws.find(x => x.id === warm.id).look.psBy[ids[1]], 1, 'first preset with the name wins on a controller');
+      assert.ok(!ws.find(x => x.name === 'Candy cane').targets.devices.includes(ids[2]), 'removed preset drops that controller');
+      // Turning it on sends each controller its own number
+      fakes[0].dev.state.ps = -1;
+      await call(`scenes/${roof.id}/activate`, 'POST', {});
+      assert.strictEqual(fakes[0].dev.state.ps, 7);
+      // Starring keeps it in sync; editing detaches it; deleting keeps it gone
+      await call(`scenes/${roof.id}`, 'PUT', { ...roof, favorite: true });
+      fakes[0].dev.presets[7].n = 'Roof chase'; fakes[0].dev.presets[8] = { n: 'Roof chase', on: true };
+      ws = await W();
+      assert.ok(!ws.find(x => x.id === roof.id).wled.edited, 'a star is not an edit');
+      await call(`scenes/${roof.id}`, 'DELETE');
+      await call('scenes/sync-wled', 'POST', {});
+      assert.ok(!(await W()).some(x => x.name === 'Roof chase'), 'deleted stays deleted');
+      const cc = (await W()).find(x => x.name === 'Candy cane');
+      await call(`scenes/${cc.id}`, 'PUT', { ...cc, name: 'My candy' });
+      for (const f of fakes.slice(0, 3)) delete f.dev.presets[2];
+      await call('scenes/sync-wled', 'POST', {});
+      assert.ok((await call(`scenes/${cc.id}`)).body.wled.edited, 'edited scene kept when the preset goes away');
+      delete fakes[0].dev.presets[7]; delete fakes[0].dev.presets[8]; delete fakes[1].dev.presets[9];
+    }
+
     // Off scene, sharing, first-run guide
     const off = (await call('scenes', 'POST', { name: 'All off', look: { kind: 'off' } })).body;
     await call(`scenes/${off.id}/activate`, 'POST', {});
