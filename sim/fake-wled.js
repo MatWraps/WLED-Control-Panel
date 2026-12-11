@@ -288,10 +288,11 @@ function start(i, port, opts = {}) {
     const info = () => {
       // Health numbers like real WLED: the 600-LED tree on an ESP32 is low on memory and dropping frames.
       const P = dev.perf, up = Math.floor((Date.now() - dev.bootAt) / 1000), on = dev.state.on;
-      const wob = Math.sin(Date.now() / 3000 + i);
+      const wob = Math.sin(Date.now() / 3000 + i), liveNow = !!(dev.realtime && Date.now() < dev.realtime.until);
+      // Like WLED: no frames while off or at brightness 0, and only ~3 FPS for a still effect (Solid).
       const ma = on ? Math.round(dev.info.leds.count * 22 * (dev.state.bri / 255)) : 0;
       return { ...dev.info, u: arInfo(dev), freeheap: Math.round(P.heap + wob * 1500), maxalloc: Math.round(P.heap * 0.6), uptime: up,
-        leds: { ...dev.info.leds, fps: Math.max(1, Math.round(P.fps + wob * 2)), pwr: Math.min(ma, dev.info.leds.maxpwr), maxpwr: dev.info.leds.maxpwr },
+        leds: { ...dev.info.leds, fps: liveNow ? Math.max(1, Math.round(P.fps + wob * 2)) : !on || !dev.state.bri ? 0 : dev.state.seg.filter(g => g.on !== false).every(g => g.frz || !g.fx) ? 3 : Math.max(1, Math.round(P.fps + wob * 2)), pwr: Math.min(ma, dev.info.leds.maxpwr), maxpwr: dev.info.leds.maxpwr },
         wifi: { bssid: 'AA:BB:CC:DD:EE:FF', rssi: P.rssi, signal: Math.max(0, Math.min(100, 2 * (P.rssi + 100))), channel: 6 },
         fs: dev.matrix ? { u: 40 + Math.ceil(Object.values(dev.files).reduce((a, f) => a + f.length, 0) / 1024), t: dev.fsTotal || 1408, pmt: 0 } : { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until),
         // Like WLED: which protocol is streaming and who sends it (an empty string when nothing is).
@@ -359,6 +360,7 @@ function start(i, port, opts = {}) {
     if (url === '/json/pal') return json(PALETTES);
     if (url === '/json/fxdata') { if (dev.busy503 > 0) { dev.busy503--; res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end('{"error":3}'); } return json(FXDATA); }
     if (url === '/json/cfg') return json({ id: { mdns: dev.mdns, name: dev.info.name, inv: 'Light' }, hw: { led: { total: dev.info.leds.count, fps: dev.targetFps, maxpwr: dev.info.leds.maxpwr, ins: dev.outputs } }, um: { AudioReactive: { enabled: dev.ar.enabled, sync: { port: dev.ar.port, mode: dev.ar.mode } } }, if: { ntp: { en: true, tz: 0, offset: 0, lt: dev.lt ?? 0, ln: dev.ln ?? 0 } } });
+    if (url === '/json/si' && dev.noSi) { res.writeHead(404); return res.end('Not found'); } // WLED before 0.10
     if (url === '/json/si') return json({ state: dev.state, info: info() });
     if (url === '/json/live') {
       const buf = render(dev, Date.now());
