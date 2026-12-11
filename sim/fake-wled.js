@@ -27,7 +27,12 @@ const FREQ_FX = new Set(['Waterfall', 'Freqmap', 'Freqmatrix', 'Freqpixels', 'Fr
 const AUDIO_FX = new Set(EFFECTS.slice(EFFECTS.indexOf('Gravcenter'), EFFECTS.indexOf('Blurz') + 1));
 const FX_2D = new Set(EFFECTS.slice(EFFECTS.indexOf('Blurz') + 1));
 // Like real WLED, /json/fxdata holds only the part after '@' (sliders;colors;palette;flags;defaults).
-const FXDATA = EFFECTS.map(n => (AUDIO_FX.has(n) ? `!,!;!,!;!;1${FREQ_FX.has(n) ? 'f' : 'v'};si=0` : FX_2D.has(n) ? '!,!;!,!,!;!;2' : '!,!;!,!,!;!;1'));
+// More 2D effects (WLED 0.15+) and the GIF player, for the Matrix tab. Appended so earlier effect numbers stay the same.
+for (const n of ['Black Hole', 'DNA', 'DNA Spiral', 'Drift', 'Firenoise', 'Frizzles', 'Game Of Life', 'Hiphotic', 'Julia', 'Lissajous',
+  'Noise2D', 'Plasma Ball', 'Pulser', 'Sindots', 'Squared Swirl', 'Sun Radiation', 'Tartan', 'Waverly', 'Crazy Bees', 'Ghost Rider', 'Blobs',
+  'Drift Rose', 'Distortion Waves', 'Soap', 'Octopus', 'Waving Cell', 'Image']) if (!EFFECTS.includes(n)) { EFFECTS.push(n); FX_2D.add(n); }
+const FXDATA = EFFECTS.map(n => (AUDIO_FX.has(n) ? `!,!;!,!;!;1${FREQ_FX.has(n) ? 'f' : 'v'};si=0` : n === 'Image' ? '!,Blur,;;;12;sx=128,ix=0' : FX_2D.has(n) ? '!,!;!,!,!;!;2' : '!,!;!,!,!;!;1'));
+const GIF = require('../public/gif.js');
 const ALL = []; // every fake device, so receivers can tell whether a sender exists
 
 const PALETTES = ['Default', '* Random Cycle', '* Color 1', '* Colors 1&2', '* Color Gradient', '* Colors Only', 'Party', 'Cloud',
@@ -37,19 +42,20 @@ const PALETTES = ['Default', '* Random Cycle', '* Color 1', '* Colors 1&2', '* C
   'Yelblu', 'Orange & Teal', 'Tiamat', 'April Night', 'Orangery', 'C9', 'Sakura', 'Aurora', 'Atlantica', 'C9 2', 'C9 New',
   'Temperature', 'Aurora 2', 'Retro Clown', 'Candy', 'Toxy Reaf', 'Fairy Reaf', 'Semi Blue', 'Pink Candy', 'Red Reaf'];
 
-const NAMES = ['Roofline', 'Mega Tree', 'Porch Arch', 'Window Frames', 'Bushes', 'Garage'];
-const LEDS = [300, 600, 150, 200, 120, 250];
+const NAMES = ['Roofline', 'Mega Tree', 'Porch Arch', 'Window Frames', 'Bushes', 'Garage', 'Matrix Sign'];
+const LEDS = [300, 600, 150, 200, 120, 250, 512];
+const MATRIX = { 6: { w: 32, h: 16 } }; // the 7th fake is a 32 x 16 matrix panel set up as 2D in WLED
 
 function makeDevice(i, port, opts = {}) {
   if (opts.matrix) return makeMatrix(i, port);
-  const count = LEDS[i % LEDS.length];
+  const count = LEDS[i % LEDS.length], mx = MATRIX[i];
   const seg = (id, start, stop) => ({ id, start, stop, len: stop - start, grp: 1, spc: 0, of: 0, on: true, frz: false, bri: 255,
     cct: 127, n: '', col: [[255, 160, 80], [0, 0, 0], [0, 0, 0]], fx: 0, sx: 128, ix: 128, c1: 128, c2: 128, c3: 16,
     pal: 0, sel: id === 0, rev: false, mi: false });
   return {
     state: { on: true, bri: 128, transition: 7, ps: -1, pl: -1, nl: { on: false, dur: 60, mode: 1, tbri: 0 },
       udpn: { send: false, recv: true, sgrp: 1, rgrp: 1 }, lor: 0, mainseg: 0,
-      seg: i === 0 ? [seg(0, 0, count / 2), seg(1, count / 2, count)] : [seg(0, 0, count)] },
+      seg: i === 0 ? [seg(0, 0, count / 2), seg(1, count / 2, count)] : mx ? [{ ...seg(0, 0, mx.w), startY: 0, stopY: mx.h, len: mx.w * mx.h, fx: EFFECTS.indexOf('Metaballs') }] : [seg(0, 0, count)] },
     info: { ver: '0.15.0', vid: 2412100, leds: { count, pwr: 0, fps: 42, maxpwr: 5000, maxseg: 32, rgbw: false, cct: 0 },
       name: NAMES[i % NAMES.length], udpport: 21324, live: false, fxcount: EFFECTS.length, palcount: PALETTES.length,
       arch: i === 4 ? 'esp8266' : 'esp32', brand: 'WLED', product: 'FOSS', mac: `aabbcc00${(port % 256).toString(16).padStart(2, '0')}${i.toString(16).padStart(2, '0')}`,
@@ -144,6 +150,7 @@ function render(dev, t) {
   const st = dev.state;
   if (!st.on) return out;
   const audioOn = hearsAudio(dev);
+  if (dev.matrix) return render2d(dev, t, out);
   for (const seg of st.seg) {
     if (!seg.on) continue;
     const name = EFFECTS[seg.fx] || 'Solid';
@@ -180,6 +187,35 @@ function render(dev, t) {
   return out;
 }
 
+// 2D: the Image effect plays the GIF named by the segment name from the fake's files; other 2D effects draw a
+// moving pattern so the preview shows something.
+function render2d(dev, t, out) {
+  const { w, h } = dev.matrix, st = dev.state, seg = st.seg[0];
+  const name = EFFECTS[seg.fx] || 'Solid';
+  const scale = st.bri / 255;
+  if (name === 'Image') {
+    const f = dev.files[seg.n];
+    if (!f) return out;
+    if (!dev.gifCache || dev.gifCache.name !== seg.n) { try { dev.gifCache = { name: seg.n, g: GIF.decode(f) }; } catch { return out; } }
+    const g = dev.gifCache.g, k = (2 - (seg.sx ?? 128) / 128) || 0.01;
+    const total = g.frames.reduce((a, fr) => a + fr.ms * k, 0);
+    let ms = t % Math.max(1, total), fr = g.frames[0];
+    for (const x of g.frames) { if (ms < x.ms * k) { fr = x; break; } ms -= x.ms * k; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const sx = Math.floor(x * g.w / w), sy = Math.floor(y * g.h / h), si = (sy * g.w + sx) * 4, o = (y * w + x) * 3;
+      out[o] = fr.rgba[si] * scale; out[o + 1] = fr.rgba[si + 1] * scale; out[o + 2] = fr.rgba[si + 2] * scale;
+    }
+    return out;
+  }
+  const cols = seg.col.filter(c => c && c[0] + c[1] + c[2] > 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = Math.sin(x / 4 + t / 700) + Math.sin(y / 3 - t / 900) + Math.sin((x + y) / 6 + t / 1100);
+    const c = name === 'Solid' ? (cols[0] || [255, 255, 255]) : hsv(v / 6 + 0.5 + t / 9000, 1, 1);
+    const o = (y * w + x) * 3; out[o] = c[0] * scale; out[o + 1] = c[1] * scale; out[o + 2] = c[2] * scale;
+  }
+  return out;
+}
+
 // ---- Minimal WebSocket server for /ws live view (binary frames 'L', 1, r,g,b...) ----
 function wsFrame(payload, opcode = 0x2) {
   const len = payload.length;
@@ -205,7 +241,8 @@ function handleUpgrade(dev, req, socket) {
     const text = Buffer.from(buf.subarray(off, off + plen).map((b, i) => b ^ mask[i % 4])).toString();
     if (/"lv"\s*:\s*true/.test(text) && !liveOn) {
       liveOn = true;
-      timer = setInterval(() => socket.write(wsFrame(Buffer.concat([Buffer.from([0x4c, 1]), render(dev, Date.now())]))), 40);
+      const head = dev.matrix ? Buffer.from([0x4c, 2, dev.matrix.w, dev.matrix.h]) : Buffer.from([0x4c, 1]);
+      timer = setInterval(() => socket.write(wsFrame(Buffer.concat([head, render(dev, Date.now())]))), 40);
     }
   });
   socket.on('close', () => clearInterval(timer));
@@ -235,6 +272,9 @@ function start(i, port, opts = {}) {
   dev.bootAt = Date.now() - (i + 1) * 3600e3 * 7;
   dev.targetFps = 42;
   dev.uploads = [];
+  dev.files = {}; // GIFs on the fake's file system (name without the leading slash -> bytes)
+  if (MATRIX[i] && !opts.matrix) { dev.matrix = MATRIX[i]; dev.info.leds.matrix = MATRIX[i]; dev.info.name = NAMES[i]; dev.outputs = [out(0, n, 22, 16)]; }
+  if (opts.matrix) dev.matrix = dev.info.leds.matrix; // the --matrix window sign plays GIFs too
   dev.presets = { 0: {}, 1: { n: 'Warm white', on: true, bri: 200, seg: [{ id: 0, col: [[255, 180, 90]] }] }, 2: { n: 'Candy cane', on: true, bri: 255, seg: [{ id: 0, fx: 2 }] } };
   ALL.push(dev);
   const readBody = (req, cb) => {
@@ -253,7 +293,7 @@ function start(i, port, opts = {}) {
       return { ...dev.info, u: arInfo(dev), freeheap: Math.round(P.heap + wob * 1500), maxalloc: Math.round(P.heap * 0.6), uptime: up,
         leds: { ...dev.info.leds, fps: Math.max(1, Math.round(P.fps + wob * 2)), pwr: Math.min(ma, dev.info.leds.maxpwr), maxpwr: dev.info.leds.maxpwr },
         wifi: { bssid: 'AA:BB:CC:DD:EE:FF', rssi: P.rssi, signal: Math.max(0, Math.min(100, 2 * (P.rssi + 100))), channel: 6 },
-        fs: { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until),
+        fs: dev.matrix ? { u: 40 + Math.ceil(Object.values(dev.files).reduce((a, f) => a + f.length, 0) / 1024), t: dev.fsTotal || 1408, pmt: 0 } : { u: P.fsu, t: 983, pmt: 0 }, live: !!(dev.realtime && Date.now() < dev.realtime.until),
         // Like WLED: which protocol is streaming and who sends it (an empty string when nothing is).
         lm: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lm || 'E1.31' : '', lip: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lip || '' : '' };
     };
@@ -263,8 +303,17 @@ function start(i, port, opts = {}) {
       const chunks = [];
       req.on('data', c => chunks.push(c));
       return req.on('end', () => {
-        const raw = Buffer.concat(chunks).toString();
+        const bin = Buffer.concat(chunks), raw = bin.toString('latin1');
         const name = (raw.match(/filename="([^"]+)"/) || [])[1] || '';
+        if (/\.gif$/i.test(name)) { // binary file: keep the bytes between the part header and the closing boundary
+          const start = bin.indexOf('\r\n\r\n') + 4, boundary = raw.slice(0, raw.indexOf('\r\n'));
+          const end = bin.indexOf('\r\n' + boundary, start);
+          const bytes = bin.subarray(start, end);
+          const used = Object.values(dev.files).reduce((a, f) => a + f.length, 0) + bytes.length;
+          if (used / 1024 + 40 > (dev.fsTotal || 1408)) { res.writeHead(507); return res.end('FS full'); }
+          dev.files[name.replace(/^\//, '')] = Buffer.from(bytes); dev.uploads.push(name);
+          res.writeHead(200); return res.end('File Uploaded!');
+        }
         const body = raw.split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n--[^\r\n]*--\r\n?$/, '');
         let obj; try { obj = JSON.parse(body); } catch { res.writeHead(400); return res.end('bad json'); }
         if (/presets\.json$/.test(name)) { dev.presets = obj; dev.uploads.push('presets'); res.writeHead(200); return res.end('File Uploaded!'); }
@@ -297,6 +346,11 @@ function start(i, port, opts = {}) {
         console.log(`[${dev.info.name}] cfg ${raw}`);
         json({ success: true });
       });
+    }
+    if (url === '/edit' && req.method === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      if (q.get('func') === 'list' || q.has('list')) return json([{ name: 'cfg.json', type: 'file', size: 2100 }, { name: 'presets.json', type: 'file', size: 300 }, ...Object.entries(dev.files).map(([n, f]) => ({ name: n, type: 'file', size: f.length }))]);
+      if (q.get('func') === 'delete') { const n = String(q.get('path') || '').replace(/^\//, ''); if (!dev.files[n]) { res.writeHead(404); return res.end('Not found'); } delete dev.files[n]; res.writeHead(200); return res.end('File deleted'); }
     }
     if (url === '/json') return json({ state: dev.state, info: info(), effects: EFFECTS, palettes: PALETTES });
     if (url === '/json/state') return json(dev.state);

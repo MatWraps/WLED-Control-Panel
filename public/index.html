@@ -96,6 +96,7 @@
         <button data-tab="effects">Effects</button>
         <button data-tab="palettes">Palettes</button>
         <button data-tab="scenes">Themes</button>
+        <button data-tab="matrix" id="tabMatrixBtn" class="hidden" title="Pictures, GIFs and 2D effects for this matrix panel">🖼 Matrix</button>
         <button data-tab="segments" id="tabSegBtn">Segments</button>
         <button data-tab="group" id="tabGroupBtn">Group</button>
         <button data-tab="device" id="tabDeviceBtn">Device</button>
@@ -137,6 +138,10 @@
 
       <section class="tab hidden" id="tab-scenes">
         <div id="themeBox"></div>
+      </section>
+
+      <section class="tab hidden" id="tab-matrix">
+        <div id="mxBox"></div>
       </section>
 
       <section class="tab hidden" id="tab-segments">
@@ -375,6 +380,7 @@
 
   <div id="toast" class="toast hidden"></div>
   <script src="theme.js"></script>
+  <script src="gif.js"></script>
   <script src="app.js"></script>
   <script src="ledstyles.js"></script>
   <script src="segopts.js"></script>
@@ -387,6 +393,7 @@
   <script src="themelib.js"></script>
   <script src="mapdecode.js"></script>
   <script src="mapper.js"></script>
+  <script src="matrix.js"></script>
   <script src="nav.js"></script>
   <script src="tips.js"></script>
 </body>

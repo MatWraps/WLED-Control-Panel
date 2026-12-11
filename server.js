@@ -21,6 +21,8 @@ const pcaudio = require('./lib/pcaudio');
 pcaudio.onFrame(f => show.audioFrame(f)); // PC sound drives the panel's own sound effects too
 const musicAssistant = require('./lib/musicassistant');
 const drive = require('./lib/drive');
+const media = require('./lib/media');
+const matrix = require('./lib/matrix');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -35,16 +37,19 @@ async function autoBackup(ids, reason, label) {
 const PORT = Number(process.env.PORT || 8790);
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.gif': 'image/gif', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 store.load();
 show.setApplier(applyToDevices); // native Big shows send effect numbers through the same path as the Effects tab
+show.setSkip(() => matrix.streamingIds()); // a matrix showing a picture keeps it while a Big show runs on the rest
+require('./lib/matrixfx').setTimeZone(() => require('./lib/scheduler').tzOf());
 // Give way to other apps (xLights, FPP...) that stream to a controller. The panel's own streams don't count.
 const backoff = require('./lib/backoff');
 backoff.setOursCheck(id => {
   const sh = show.status(), mp = mapper.status();
-  return (sh.running && sh.run === 'stream' && sh.targets.some(t => t.id === id)) || (mp.active && mp.devices.some(t => t.id === id));
+  return (sh.running && sh.run === 'stream' && sh.targets.some(t => t.id === id)) || (mp.active && mp.devices.some(t => t.id === id)) || matrix.streamingIds().includes(id);
 });
+matrix.setup({ applier: (...a) => applyToDevices(...a), held: id => backoff.held(id) });
 const lastState = new Map(); // devId -> last /json/state seen, answered from here while giving way
 let scanState = { running: false, lastRun: null, found: 0, error: null };
 
@@ -60,6 +65,16 @@ function readBody(req) {
     req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
+}
+
+async function readRaw(req, max = 30e6) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > max) throw new Error(`File is over ${Math.round(max / 1e6)} MB`); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+function sendGif(res, bytes) {
+  res.writeHead(200, { 'Content-Type': 'image/gif', 'Cache-Control': 'max-age=3600' });
+  res.end(bytes);
 }
 
 async function runScan(opts = {}) {
@@ -309,6 +324,64 @@ async function api(req, res, parts) {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="wled-backup-${new Date(m.at).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json"` });
         return res.end(JSON.stringify(backup.exportBundle(id)));
       }
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (resource === 'media') {
+    // Picture & GIF library for matrix panels (see lib/media.js).
+    try {
+      const q = new URL(req.url, 'http://x').searchParams;
+      if (!id && method === 'GET') return send(res, 200, media.list());
+      if (!id && method === 'POST') { // body: GIF bytes (the browser converts other picture types first)
+        const name = decodeURIComponent(String(req.headers['x-name'] || 'Picture'));
+        return send(res, 200, media.add(await readRaw(req), { name, source: String(req.headers['x-source'] || 'upload').slice(0, 12) }));
+      }
+      if (id === 'catalog' && !sub && method === 'GET') return send(res, 200, await media.catalog({ refresh: !!q.get('refresh') }));
+      if (id === 'catalog' && sub === 'add' && method === 'POST') return send(res, 200, await media.addFromCatalog(await readBody(req)));
+      if (id === 'catalog' && sub === 'gif' && method === 'GET') return sendGif(res, await media.catalogGif(q.get('ref')));
+      if (id === 'catalog' && sub === 'url' && method === 'PUT') return send(res, 200, media.setCatalogUrl((await readBody(req)).url));
+      if (id === 'fetch' && method === 'GET') { // a picture from a link, handed to the browser to fit and convert
+        const r = await media.fetchLink(q.get('url'));
+        res.writeHead(200, { 'Content-Type': r.type, 'X-Name': encodeURIComponent(r.name), 'Cache-Control': 'no-store' });
+        return res.end(r.bytes);
+      }
+      if (id === 'export' && method === 'GET') {
+        const ids = (q.get('ids') || '').split(',').filter(Boolean);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="wled-panel-pictures.json"' });
+        return res.end(JSON.stringify(media.exportPack(ids)));
+      }
+      if (id === 'import' && method === 'POST') return send(res, 200, media.importPack(await readBody(req)));
+      if (id === 'bake' && method === 'POST') { const b = await readBody(req); return send(res, 200, matrix.bakeToLibrary(b.deviceId ? store.getDevice(b.deviceId) : null, b)); }
+      const mid = String(id).replace(/\.gif$/, '');
+      if (!media.get(mid)) return send(res, 404, { error: 'picture not found' });
+      if (method === 'GET') return sendGif(res, media.gifBytes(mid));
+      if (method === 'PATCH') return send(res, 200, media.rename(mid, (await readBody(req)).name));
+      if (method === 'DELETE') { media.remove(mid); return send(res, 200, { ok: true }); }
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (resource === 'matrix') {
+    // Matrix panels: pictures, GIFs, WLED's 2D effects and the panel's own matrix effects.
+    try {
+      if (!id && method === 'GET') { // which controllers are matrices
+        const out = await Promise.all(store.get().devices.map(async d => {
+          if (backoff.held(d.id)) return d.matrix ? { id: d.id, name: d.name, w: d.matrix.w, h: d.matrix.h, held: true } : null;
+          try { const x = await matrix.describe(d); return x.isMatrix ? { id: d.id, name: d.name, w: x.w, h: x.h, native: x.native.ok } : null; } catch { return d.matrix ? { id: d.id, name: d.name, w: d.matrix.w, h: d.matrix.h, offline: true } : null; }
+        }));
+        store.save();
+        return send(res, 200, { devices: out.filter(Boolean), playing: matrix.all() });
+      }
+      if (id === 'effects' && method === 'GET') return send(res, 200, require('./lib/matrixfx').list());
+      const dev = store.getDevice(id);
+      if (!dev) return send(res, 404, { error: 'device not found' });
+      if (!sub && method === 'GET') return send(res, 200, await matrix.describe(dev));
+      if (sub === 'effects2d' && method === 'GET') return send(res, 200, await matrix.effects2d(dev));
+      if (sub === 'files' && method === 'GET') return send(res, 200, { files: await matrix.listFiles(dev) });
+      if (sub === 'files' && method === 'DELETE') { const { name } = await readBody(req); return send(res, 200, await matrix.deleteFile(dev, name)); }
+      if (sub === 'play-file' && method === 'POST') { const b = await readBody(req); return send(res, 200, await matrix.playFile(dev, b.name, b)); }
+      if (sub === 'play' && method === 'POST') { if (mapper.status().active) mapper.stop(); return send(res, 200, await matrix.play(dev, await readBody(req))); }
+      if (sub === 'adjust' && method === 'POST') return send(res, 200, await matrix.adjust(dev, await readBody(req)));
+      if (sub === 'stop' && method === 'POST') return send(res, 200, await matrix.stop(dev));
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 

@@ -18,6 +18,7 @@
       ['house', '🏡', 'My house', 'Place lights in 3D (set up once)'],
       ['show', '▶', 'Big show', 'One effect across the house'],
       ['create', '🖌', 'Create', 'Paint your own effects'],
+      ['matrix', '🖼', 'Matrix & GIFs', 'Pictures, GIFs and 2D effects'],
       ['map', '📷', 'Map lights', 'Use a camera to place LEDs'],
     ]],
     ['Automate', [
@@ -69,6 +70,7 @@
     show: async () => { await ensureLayout(); if ($('#showPanel').classList.contains('hidden')) click('#lvShow'); },
     create: async () => { await ensureLayout(); if ($('#studioPanel').classList.contains('hidden')) click('#lvStudio'); },
     map: async () => { await ensureLayout(); click('#lvMap'); },
+    matrix: async () => { await closeOverlays(); await window.PanelMatrix?.go(); },
     sched: () => openTools('sched'),
     perf: () => openTools('perf'),
     backup: () => openTools('backup'),
@@ -77,6 +79,7 @@
   };
 
   function current() {
+    if (sheetOpen() && !$('#tab-matrix')?.classList.contains('hidden')) return 'matrix';
     if (toolsOpen()) return $('#toolsTabs button.active')?.dataset.v || 'sched';
     if (layoutOpen()) {
       if (!$('#studioPanel').classList.contains('hidden')) return 'create';
