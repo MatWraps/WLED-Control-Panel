@@ -23,6 +23,7 @@ const musicAssistant = require('./lib/musicassistant');
 const drive = require('./lib/drive');
 const media = require('./lib/media');
 const matrix = require('./lib/matrix');
+const scenes = require('./lib/scenes');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -50,6 +51,7 @@ backoff.setOursCheck(id => {
   return (sh.running && sh.run === 'stream' && sh.targets.some(t => t.id === id)) || (mp.active && mp.devices.some(t => t.id === id)) || matrix.streamingIds().includes(id);
 });
 matrix.setup({ applier: (...a) => applyToDevices(...a), held: id => backoff.held(id) });
+scenes.init({ applyToDevices: (...a) => applyToDevices(...a), show }); // also moves old presets/playlists over to scenes, once
 const lastState = new Map(); // devId -> last /json/state seen, answered from here while giving way
 let scanState = { running: false, lastRun: null, found: 0, error: null };
 
@@ -277,6 +279,7 @@ async function api(req, res, parts) {
     // Layout-wide matrix shows streamed over DDP.
     try {
       if (!id && method === 'GET') return send(res, 200, show.status());
+      if (['start', 'stop', 'playlist'].includes(id)) scenes.interrupted(); // started or stopped by hand: a scene playlist steps aside
       if (id === 'start' && method === 'POST') { const b = await readBody(req); if (mapper.status().active) mapper.stop(); return send(res, 200, await show.start(b)); }
       if (id === 'update' && method === 'POST') return send(res, 200, await show.update(await readBody(req)));
       if (id === 'stop' && method === 'POST') return send(res, 200, show.stop());
@@ -289,6 +292,36 @@ async function api(req, res, parts) {
       }
       if (id === 'skip' && method === 'POST') return send(res, 200, await show.skip());
     } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (resource === 'scenes') {
+    // Scenes: saved looks (theme looks, Big shows, "what's on now", WLED presets, playlists). See lib/scenes.js.
+    try {
+      if (!id && method === 'GET') return send(res, 200, scenes.all());
+      if (!id && method === 'POST') return send(res, 200, scenes.save(await readBody(req)));
+      if (id === 'capture' && method === 'POST') {
+        const b = await readBody(req);
+        const draft = await scenes.capture(b);
+        return send(res, 200, b.save ? scenes.save({ ...draft, ...(b.name ? { name: b.name } : {}), icon: b.icon }) : draft);
+      }
+      if (id === 'order' && method === 'PUT') return send(res, 200, scenes.reorder((await readBody(req)).ids || []));
+      if (id === 'skip' && method === 'POST') return send(res, 200, await scenes.skip());
+      if (id === 'stop' && method === 'POST') { scenes.interrupted(); return send(res, 200, scenes.all()); }
+      const sc = scenes.get(id);
+      if (!sc) return send(res, 404, { error: 'scene not found' });
+      if (!sub && method === 'GET') return send(res, 200, { ...sc, runs: scenes.runsAs(sc) });
+      if (!sub && method === 'PUT') return send(res, 200, scenes.save(await readBody(req), id));
+      if (!sub && method === 'DELETE') { scenes.remove(id); return send(res, 200, { ok: true }); }
+      if (sub === 'activate' && method === 'POST') { if (mapper.status().active) mapper.stop(); return send(res, 200, await scenes.activate(id)); }
+      if (sub === 'off' && method === 'POST') return send(res, 200, await scenes.deactivate(id));
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (resource === 'setup') {
+    // First-run guide: shown once, until it is finished or skipped.
+    const st = store.get().settings;
+    if (method === 'GET') return send(res, 200, { done: !!st.setupDone, devices: store.get().devices.length, scenes: store.get().scenes.length });
+    if (method === 'PUT') { st.setupDone = (await readBody(req)).done !== false; store.save(); return send(res, 200, { done: st.setupDone }); }
   }
 
   if (resource === 'studio') {

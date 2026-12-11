@@ -48,6 +48,7 @@
           <button class="drive-chip" id="driveChip" title="How your controllers are being driven: natively (light on WiFi) or streamed pixel by pixel">⚡ Native</button>
           <button class="btn ghost hidden" id="quickShow" title="A big show is streaming to your controllers">■ Stop big show</button>
         </div>
+        <div id="sceneRow" class="quick-groups scene-row"></div>
         <div id="quickGroups" class="quick-groups"></div>
       </div>
     </section>
@@ -75,6 +76,7 @@
           </div>
           <div id="sheetSub" class="sub"></div>
         </div>
+        <button id="sheetSaveScene" class="btn ghost xs" title="Save what these lights show now as a scene you can turn on with one tap">☆ Save as scene</button>
         <label class="switch big"><input type="checkbox" id="sheetPower"><span></span></label>
       </div>
       <div id="driveNote" class="drive-note hidden"></div>
@@ -303,7 +305,7 @@
           <div class="lrow" id="showIntRow"><span><span id="showIntName">Intensity</span> <b id="showIntVal" class="val"></b></span><input type="range" id="showInt" min="0" max="1" step="0.01" value="0.5"></div>
           <div class="lrow" id="showScaleRow"><span>Size <b id="showScaleVal" class="val"></b></span><input type="range" id="showScale" min="0.2" max="5" step="0.05" value="1"></div>
           <div class="lrow"><span>Brightness <b id="showBriVal" class="val"></b></span><input type="range" id="showBri" min="0.05" max="1" step="0.01" value="0.8"></div>
-          <div class="lrow"><button id="showStart" class="btn primary">Start</button><button id="showStop" class="btn ghost">Stop</button><button id="showSkip" class="btn ghost hidden">Next ⏭</button><button id="showResync" class="btn ghost hidden" title="Line up every controller's effect timing right now">⟳ Re-sync</button><button id="showSavePreset" class="btn ghost" title="Save these settings as a preset">☆ Save preset</button></div>
+          <div class="lrow"><button id="showStart" class="btn primary">Start</button><button id="showStop" class="btn ghost">Stop</button><button id="showSkip" class="btn ghost hidden">Next ⏭</button><button id="showResync" class="btn ghost hidden" title="Line up every controller's effect timing right now">⟳ Re-sync</button><button id="showSavePreset" class="btn ghost" title="Save these settings as a scene you can turn on with one tap or from a schedule">☆ Save as scene</button></div>
           <div id="showInfo" class="hint"></div>
         </div>
       </div>
@@ -357,6 +359,25 @@
       </section>
     </div>
   </div>
+  <!-- Scenes: saved looks, one tap (scenes.js) -->
+  <div id="scenesView" class="sched-view hidden">
+    <div class="sched-inner">
+      <div class="sched-head"><button id="scenesClose" class="icon-btn" aria-label="Back">&#8592;</button>
+        <h2 class="sn-title">✨ Scenes</h2><span class="grow"></span>
+        <button id="snThemes" class="btn ghost" title="Ready-made holiday, season and team looks to start from">🎨 Ideas from Themes</button>
+        <button id="snSaveNow" class="btn ghost" title="Save what every light shows right now">☆ Save what's on</button>
+        <button id="snNew" class="btn primary">+ New scene</button></div>
+      <div id="scenesBody"></div>
+    </div>
+  </div>
+  <dialog id="snDlg" class="wide-dlg">
+    <form method="dialog">
+      <h3 id="snDlgTitle">New scene</h3>
+      <div id="snDlgBody"></div>
+      <div class="dlg-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancel</button><button value="ok" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
+
   <dialog id="schedDlg" class="wide-dlg">
     <form method="dialog" id="schedForm">
       <h3 id="schedDlgTitle">New schedule</h3>
@@ -391,6 +412,8 @@
   <script src="tools.js"></script>
   <script src="pcaudio.js"></script>
   <script src="themelib.js"></script>
+  <script src="scenes.js"></script>
+  <script src="setup.js"></script>
   <script src="mapdecode.js"></script>
   <script src="mapper.js"></script>
   <script src="matrix.js"></script>
