@@ -71,6 +71,38 @@ const call = async (p, method = 'GET', body) => {
   st = await call(`devices/${ids[2]}/state`, 'POST', { seg: { id: 1, stop: 0 } });
   assert.strictEqual(st.body.seg.length, 1);
 
+  // Segment options (grouping, spacing, offset, reverse, mirror, freeze) reach WLED and come back in the state
+  st = await call(`devices/${ids[2]}/state`, 'POST', { seg: { id: 0, grp: 3, spc: 1, of: 5, rev: true, mi: true, frz: true } });
+  assert.deepStrictEqual((({ grp, spc, of, rev, mi, frz }) => ({ grp, spc, of, rev, mi, frz }))(st.body.seg[0]), { grp: 3, spc: 1, of: 5, rev: true, mi: true, frz: true });
+  st = await call(`devices/${ids[2]}/state`, 'POST', { seg: { id: 0, grp: 1, spc: 0, of: 0, rev: false, mi: false, frz: false, tp: true } });
+  assert.strictEqual(st.body.seg[0].grp, 1);
+  assert.strictEqual(st.body.seg[0].tp, undefined, '2D options are ignored on a 1D strip, like WLED');
+  // Scrolling Text direction: the settings for each firmware turn the letters upright (see public/segopts.js)
+  {
+    const vm = require('vm');
+    const ctx = { window: {}, document: {} };
+    vm.runInNewContext(require('fs').readFileSync(path.join(__dirname, '../public/segopts.js'), 'utf8'), ctx);
+    const { dirPatch } = ctx.window.PanelSegOpts;
+    const rot = c3 => Math.floor((c3 * 4) / 31) - 2; // WLED: map(c3, 0, 31, -2, 2)
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(dirPatch('left', '0.15.0'))), { o3: false, rev: false, mi: false, mY: false, tp: false, rY: false, c3: 16 });
+    assert.strictEqual(rot(dirPatch('left', '0.15.0').c3), 0);
+    assert.strictEqual(dirPatch('right', '0.15.0').o3, true);
+    // 0.14/0.15 letters really rotate: transpose + reverse Y + letter turn +1 = upright, moving up
+    const up15 = dirPatch('up', '0.15.3');
+    assert.ok(up15.tp && up15.rY && !up15.rev && !up15.o3 && rot(up15.c3) === 1);
+    assert.ok(dirPatch('down', '0.14.4').o3);
+    // 0.16+ font engine flips letters across the diagonal: transpose + flip -1 = upright
+    const up16 = dirPatch('up', '0.16.0-b1');
+    assert.ok(up16.tp && !up16.rY && rot(up16.c3) === -1);
+    // Check the 0.15 math: glyph col c,row r -> rotate +1 (x=r, y=w-1-c) -> reverse Y -> transpose -> physical (c, r)
+    // (on a 32 x 8 panel the transposed picture is 8 columns by 32 rows; reverse Y flips those 32 rows)
+    const w = 5, vH = 32;
+    for (const [c, r] of [[0, 0], [4, 0], [0, 7], [3, 5]]) {
+      let x = r, y = w - 1 - c; y = vH - 1 - y; [x, y] = [y, x];
+      assert.deepStrictEqual([x - (vH - w), y], [c, r]);
+    }
+  }
+
   // Holiday suggestions
   const dec = holidays.suggest(new Date(2026, 11, 6));
   assert.strictEqual(dec.holidays[0].inSeason, true);
