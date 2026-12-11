@@ -13,5 +13,5 @@ RUN wget -qO /tmp/src.tar.gz "${SOURCE_URL}/v${BUILD_VERSION}.tar.gz" \
  && npm cache clean --force
 COPY run.sh /run.sh
 RUN chmod +x /run.sh
-ENV PORT=8790 WLED_PANEL_DATA=/data
+ENV PORT=8790 WLED_PANEL_DATA=/data WLED_PANEL_INSTALL=ha-addon
 CMD ["/run.sh"]

@@ -31,6 +31,7 @@
       ['perf', '📈', 'Health', 'WiFi, memory and power'],
       ['backup', '🛟', 'Backups', 'Save and roll back settings'],
       ['remote', '🔒', 'Remote access', 'Use it away from home'],
+      ['updates', '⬆', 'Updates', 'Get the newest version of the panel'],
     ]],
   ];
   const TITLES = Object.fromEntries(SECTIONS.flatMap(([, items]) => items.map(([k, , t]) => [k, t])));
@@ -82,6 +83,7 @@
     backup: () => openTools('backup'),
     remote: () => openTools('remote'),
     scan: async () => { await closeOverlays(); click('#btnScan'); },
+    updates: async () => { await closeOverlays(); window.PanelUpdates?.open(); },
   };
 
   function current() {

@@ -3,6 +3,7 @@ const assert = require('assert');
 const os = require('os');
 const path = require('path');
 process.env.WLED_PANEL_DATA = require('fs').mkdtempSync(path.join(os.tmpdir(), 'wledpanel-'));
+process.env.WLED_PANEL_UPDATE_API = 'http://127.0.0.1:18995/repos/x/y'; // fake GitHub for the update checks
 const sim = require('../sim/fake-wled');
 const { server } = require('../server');
 const holidays = require('../lib/holidays');
@@ -885,6 +886,48 @@ const call = async (p, method = 'GET', body) => {
   const hits = await sweep(['127.0.0'], { timeout: 300 });
   assert.ok(Array.isArray(hits));
   console.log(`sweep of 254 hosts took ${Date.now() - t}ms`);
+
+  // In-app updates against a fake GitHub releases API
+  {
+    const updater = require('../lib/updater');
+    assert.ok(updater.compare('2.10.0', '2.9.9') > 0);
+    assert.ok(updater.compare('v2.6.0', '2.6.0-beta.1') > 0);
+    assert.strictEqual(updater.compare('2.5.1', '2.5.1'), 0);
+    assert.ok(updater.compare('2.5.0', '2.5.1') < 0);
+    assert.strictEqual(updater.HA_SLUG, '364882fb_wled_control_panel'); // what Mat's Home Assistant shows
+    let gh = 'ok';
+    const http = require('http');
+    const fakeGh = http.createServer((req, res) => {
+      if (gh === 'private') { res.writeHead(404); return res.end('{}'); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ tag_name: 'v99.1.0', name: 'WLED Control Panel 99.1.0', body: '## New\n- **Updates** inside the panel', html_url: 'https://example.invalid/r', published_at: '2026-12-12T10:00:00Z', assets: [] }));
+    });
+    await new Promise(r => fakeGh.listen(18995, '127.0.0.1', r));
+    let up = (await call('update')).body;
+    assert.strictEqual(up.available, false);
+    up = (await call('update/check', 'POST')).body;
+    assert.strictEqual(up.available, true, JSON.stringify(up));
+    assert.strictEqual(up.latest.version, '99.1.0');
+    assert.ok(/Updates/.test(up.latest.notes));
+    process.env.WLED_PANEL_INSTALL = 'ha-addon';
+    up = (await call('update')).body;
+    assert.strictEqual(up.install.kind, 'ha-addon');
+    assert.strictEqual(up.install.canApply, false);
+    assert.strictEqual((await call('update/apply', 'POST')).status, 409); // HA updates through its own add-on page
+    process.env.WLED_PANEL_INSTALL = 'linux';
+    up = (await call('update')).body;
+    assert.strictEqual(up.install.canApply, false); // a source checkout is not laid out like the Linux download
+    delete process.env.WLED_PANEL_INSTALL;
+    up = (await call('update', 'PUT', { skip: '99.1.0', autoCheck: false })).body;
+    assert.strictEqual(up.skipped, '99.1.0');
+    assert.strictEqual(up.autoCheck, false);
+    await call('update', 'PUT', { autoCheck: true });
+    gh = 'private';
+    up = (await call('update/check', 'POST')).body;
+    assert.ok(/private/.test(up.error), up.error);
+    assert.strictEqual(up.available, true); // keeps what it last saw
+    fakeGh.close();
+  }
 
   console.log('ALL SMOKE TESTS PASSED');
   process.exit(0);

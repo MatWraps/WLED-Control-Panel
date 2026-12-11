@@ -51,6 +51,10 @@ Where your settings, layout and backups live (kept when you update or uninstall)
 
 Moving from the older zip version? The folder above appears the first time the installed app runs (on Windows it is under the hidden `AppData\Roaming`; press Win+R and enter `%APPDATA%\WLED Panel` to open it). Open the app once, stop it (Quit, or **Stop WLED Panel** in the Start menu), copy everything from the old `data` folder into it, replacing files, then open the app again.
 
+### Updating
+
+The panel checks GitHub for a new version twice a day and shows a banner when one is out. **Updates** (under Setup & care) shows what's new and, for the Windows, Mac and Linux / Raspberry Pi apps, installs it in one click. Every download is checked against the release's `SHA256SUMS` file first. On Windows, the computer running the panel asks for permission (click Yes there). The Home Assistant add-on updates from Home Assistant's add-on page as before, and Docker or source installs get the steps to follow. Turn the automatic check off in the same window.
+
 ### Run from source (developers)
 
 You need [Node.js](https://nodejs.org) 18 or newer. Double-click `start.bat` (Windows), run `./start.sh` (Mac/Linux), or `npm install` then `npm start`. Settings then live in the `data` folder next to the code.
@@ -130,6 +134,7 @@ Then use **Add IP** with `127.0.0.1:8801`, `127.0.0.1:8802` and `127.0.0.1:8803`
 | `WLED_PANEL_USER` | `admin` | User name for that password |
 | `WLED_AUDIO_IFACE` | auto | Network address to send PC audio multicast from, if the computer has several networks |
 | `WLED_PANEL_AUTH_MODE` | `remote` | `remote` asks only visitors outside the home network, `always` asks everyone |
+| `WLED_PANEL_UPDATE_CHECK` | `1` | Set to `0` to never look for new versions on GitHub |
 
 ## Using it away from home
 

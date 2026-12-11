@@ -24,6 +24,7 @@ const drive = require('./lib/drive');
 const media = require('./lib/media');
 const matrix = require('./lib/matrix');
 const scenes = require('./lib/scenes');
+const updater = require('./lib/updater');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -179,6 +180,18 @@ async function api(req, res, parts) {
       console.log('Stop requested from the panel. Shutting down.');
       setTimeout(() => process.exit(0), 300);
       return;
+    }
+  }
+
+  // In-app updates (lib/updater.js): check GitHub Releases, install for the desktop/Pi app.
+  if (resource === 'update') {
+    if (!id && method === 'GET') return send(res, 200, updater.status());
+    if (!id && method === 'PUT') return send(res, 200, updater.setSettings(await readBody(req)));
+    if (id === 'check' && method === 'POST') return send(res, 200, await updater.check({ force: true }));
+    if (id === 'apply' && method === 'POST') {
+      try {
+        return send(res, 200, await updater.apply({ restart: info => { server.close(); updater.restartInto(info); } }));
+      } catch (e) { return send(res, 409, { error: e.message }); }
     }
   }
 
@@ -627,6 +640,7 @@ function start(onListening) {
     scheduler.start({ applyToDevices, show, studio });
     perf.start();
     backup.startDaily();
+    updater.start();
     musicAssistant.init({ show, mapper, beforeChange: ids => autoBackup(ids, 'before-audio', 'Before switching to Music Assistant audio') });
     if (process.env.WLED_PANEL_NO_SCAN !== '1') runScan().then(s => console.log(`Startup scan found ${s.found} WLED device(s).`));
     if (onListening) onListening(PORT);
