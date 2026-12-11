@@ -564,6 +564,53 @@ const call = async (p, method = 'GET', body) => {
   assert.strictEqual(dv.devices[ids[1]].mode, 'streamed'); assert.strictEqual(dv.devices[ids[1]].by, 'another app');
   fakes[1].dev.realtime = null;
 
+  // Give way: another app (xLights at 10.9.9.9) streams E1.31 to controller 1, the panel steps back
+  const backoff = require('../lib/backoff'), perf = require('../lib/perf'), liveHub = require('../lib/live');
+  backoff._reset(); backoff.T.confirm = 300;
+  const xl = () => { fakes[1].dev.realtime = { buf: Buffer.alloc(fakes[1].dev.info.leds.count * 3), until: Date.now() + 60e3, lm: 'E1.31', lip: '10.9.9.9' }; };
+  xl();
+  await perf.poll();
+  assert.ok(!backoff.held(ids[1]), 'one sighting is not enough');
+  await new Promise(r => setTimeout(r, 500)); // recheck runs
+  assert.ok(backoff.held(ids[1]), 'held after the second look');
+  assert.ok(!backoff.held(ids[0]));
+  dv = (await call('drive')).body;
+  assert.ok(dv.devices[ids[1]].held); assert.ok(/E1\.31 from 10\.9\.9\.9/.test(dv.devices[ids[1]].note)); assert.strictEqual(dv.summary.held, 1);
+  // Live preview doesn't connect, and says why
+  const msgs = []; const unsub = liveHub.subscribe(require('../lib/store').get().devices.find(d => d.id === ids[1]), m => msgs.push(m));
+  assert.ok(msgs.some(m => m.held)); assert.strictEqual(liveHub._feeds.get(ids[1]).ws, undefined); unsub();
+  // Home's state checks are answered from memory
+  const gw = (await call(`devices/${ids[1]}/state`)).body; assert.ok(gw.givingWay);
+  // A native Big show leaves it alone and the 60 s re-sync skips it
+  const fx1 = fakes[1].dev.state.seg[0].fx;
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'fire', mode: 'native', deviceIds: [ids[0], ids[1]] });
+  assert.strictEqual(sh.status, 200); assert.strictEqual(fakes[1].dev.state.seg[0].fx, fx1, 'held controller untouched');
+  assert.ok(sh.body.native.find(n => n.id === ids[1]).held);
+  const tbHeld = fakes[1].dev.tbCount; await call('show/resync', 'POST', {}); assert.strictEqual(fakes[1].dev.tbCount, tbHeld);
+  // A schedule that comes due waits for it
+  const scW = (await call('schedules', 'POST', { name: 'Dim', start: { type: 'time', time: '03:00' }, targets: { devices: [ids[1]] }, action: { type: 'brightness', bri: 77 } })).body;
+  const briHeld = fakes[1].dev.state.bri;
+  const ranW = (await call(`schedules/${scW.id}/run`, 'POST', {})).body;
+  assert.strictEqual(ranW.waiting, 1); assert.strictEqual(fakes[1].dev.state.bri, briHeld);
+  // The panel's own stream from this computer is never mistaken for another app
+  assert.ok(!backoff.external({ id: ids[0], ip: '127.0.0.1:18801' }, { live: true, lm: 'DDP', lip: '127.0.0.1' }));
+  // xLights stops: two clean checks and everything comes back
+  fakes[1].dev.realtime = null;
+  await perf.poll(); assert.ok(backoff.held(ids[1]));
+  await perf.poll(); assert.ok(!backoff.held(ids[1]), 'released');
+  await new Promise(r => setTimeout(r, 1500));
+  assert.strictEqual(fakes[1].dev.state.bri, 77, 'waiting schedule applied');
+  assert.strictEqual(fakes[1].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Fire 2012'), 'joined the native show');
+  await call('show/stop', 'POST', {});
+  await call(`schedules/${scW.id}`, 'DELETE');
+  // Turning give-way off: still shown as another app, but nothing is held
+  assert.strictEqual((await call('giveway', 'PUT', { enabled: false })).body.enabled, false);
+  xl(); await perf.poll(); await new Promise(r => setTimeout(r, 400)); await perf.poll();
+  assert.ok(!backoff.held(ids[1]));
+  dv = (await call('drive')).body; assert.strictEqual(dv.devices[ids[1]].by, 'another app'); assert.ok(/10\.9\.9\.9/.test(dv.devices[ids[1]].note));
+  await call('giveway', 'PUT', { enabled: true });
+  fakes[1].dev.realtime = null; backoff._reset();
+
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');
   assert.strictEqual((await call('groups')).body[0].members.length, 2);
