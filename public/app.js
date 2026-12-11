@@ -353,6 +353,7 @@ function renderSheetState() {
   $$('#fxList button').forEach(b => b.classList.toggle('active', Number(b.dataset.i) === seg.fx));
   $$('#palList button').forEach(b => b.classList.toggle('active', Number(b.dataset.i) === seg.pal));
   if (S.cur.type === 'device') renderSegments();
+  window.PanelSegOpts?.renderText();
 }
 
 // ---------- Color ----------
@@ -470,10 +471,13 @@ function renderSegments() {
       el('div', { class: 'range', style: 'grid-column:1/-1' }, 'LEDs', start, 'to', stop,
         el('span', { class: 'badge', style: `background:${rgbCss(s.col?.[0])};color:#000` }, ' '),
         el('button', { class: 'btn ghost', onclick: () => { S.cur.seg = s.id; renderSheetState(); showTab('color'); } }, 'Edit colors')),
-      bri);
+      bri,
+      window.PanelSegOpts ? window.PanelSegOpts.options(s) : null);
   });
   // Don't rebuild while the user is typing in a segment field.
-  if (!$('#segList').contains(document.activeElement)) $('#segList').replaceChildren(...rows);
+  const a = document.activeElement;
+  const typing = $('#segList').contains(a) && (a.tagName === 'SELECT' || (a.tagName === 'INPUT' && /^(text|number|search)$/.test(a.type)));
+  if (!typing) $('#segList').replaceChildren(...rows);
 }
 
 $('#segAdd').addEventListener('click', () => {
