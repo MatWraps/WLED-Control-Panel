@@ -5,6 +5,6 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --omit=dev
 COPY . .
-ENV PORT=8790 WLED_PANEL_DATA=/data
+ENV PORT=8790 WLED_PANEL_DATA=/data WLED_PANEL_INSTALL=docker
 EXPOSE 8790
 CMD ["node", "server.js"]
