@@ -147,6 +147,7 @@
     ]],
     ['Automate', [
       ['⏰', 'Schedules', 'A scene at sunset, lights off at bedtime.', 'sched'],
+      ['🔗', 'Home Assistant', 'Start shows and themes from HA automations and voice.', 'ha'],
     ]],
     ['Setup and care', [
       ['🧭', 'Setup guide', 'Find, name and place your lights, step by step.', 'setup'],

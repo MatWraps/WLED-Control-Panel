@@ -28,11 +28,12 @@ Found a bug or have an idea? [Open an issue on GitHub](https://github.com/MatWra
 14. [Matrix panels: pictures, GIFs and 2D effects](#matrix-panels-pictures-gifs-and-2d-effects)
 15. [Map lights](#map-lights)
 16. [Schedules](#schedules)
-17. [Health](#health)
-18. [Backups](#backups)
-19. [Remote access and password](#remote-access-and-password)
-20. [Troubleshooting](#troubleshooting)
-21. [Sending feedback](#sending-feedback)
+17. [Home Assistant: scenes, lights and voice](#home-assistant-scenes-lights-and-voice)
+18. [Health](#health)
+19. [Backups](#backups)
+20. [Remote access and password](#remote-access-and-password)
+21. [Troubleshooting](#troubleshooting)
+22. [Sending feedback](#sending-feedback)
 
 ---
 
@@ -638,7 +639,68 @@ Then press **+ New schedule**, or tap one of the **Ideas** to start from a templ
 
 Each schedule has a switch to pause it, **Run now** to test it, and **Edit**. **Recent activity** at the bottom shows what ran and when.
 
-Schedules run on the panel's computer, so it has to be on, but no browser needs to be open.
+Schedules run on the panel's computer, so it has to be on, but no browser needs to be open. You can also pause schedules from Home Assistant (see the next section).
+
+---
+
+## Home Assistant: scenes, lights and voice
+
+The panel can show up in Home Assistant as a device called **WLED Panel**. Then Home Assistant automations, dashboards and voice assistants can turn on your [scenes](#scenes) and themes, and switch your groups, without opening the panel.
+
+![Home Assistant](guide/ha.jpg)
+
+It talks to Home Assistant through **MQTT**, the same way Zigbee2MQTT and many other add-ons do.
+
+**Turn it on**
+
+- **Running as the Home Assistant add-on:** nothing to set up if you have the **Mosquitto broker** add-on. The panel finds it and connects by itself. No Mosquitto yet? Install it from **Settings > Add-ons > Add-on store**, start it, add the **MQTT** integration when Home Assistant offers it, then restart the WLED add-on.
+- **Running on a computer (or Docker):** pick **Home Assistant** in the menu (under Automate) and enter your broker: your Home Assistant address, port 1883, and a Home Assistant user name and password. Press **Connect**. Docker users can set `MQTT_URL` instead.
+
+The page shows whether it is connected and how many entities it made. **Turn off** removes the panel from Home Assistant's view (its entities show as unavailable).
+
+**What you get**
+
+| In Home Assistant | What it does |
+|---|---|
+| A **scene** for each of your [scenes](#scenes) | Activate it to turn that scene on, exactly like tapping it in the panel. Save a scene and it appears in Home Assistant within a few seconds. Delete it and it goes away. |
+| **Scene** picker | All your scenes in one list, showing the one that's on. **None** stops a running show or scene playlist. |
+| **Theme** picker | Every holiday, season and occasion theme (the Themes page), put on every controller using the theme's first look. |
+| A **light** for each group, plus **All lights** | On/off, brightness and color for the whole group. Its **effect** list holds the themes, so you can put Christmas on just the roofline. |
+| A **switch** for each schedule | Pause a schedule from Home Assistant, for example while you're on vacation. |
+| **Give way to other apps** switch | The same setting as on Home (see [Giving way](#giving-way-to-xlights-falcon-player-and-other-apps)). |
+| **Stop show** and **Find controllers** buttons | Same as in the panel. |
+| **Now playing**, **Driving**, **Controllers online**, **Giving way** | Status you can show on a dashboard or use in automations. Driving is Idle, Native, Streamed or Mixed ([what that means](#native-or-streamed-how-your-lights-are-driven)). If a scene couldn't start, Now playing says why in its `last_error` attribute. |
+
+**Examples**
+
+- **Voice:** expose the scenes and lights to your assistant (**Settings > Voice assistants > Expose**), then say "Hey Google, activate Candy cane" or "turn on Roofline". Give an entity a shorter **alias** there if the name is long.
+- **A Big show at sunset** (an automation, edit in YAML):
+
+  ```yaml
+  triggers:
+    - trigger: sun
+      event: sunset
+  actions:
+    - action: scene.turn_on
+      target:
+        entity_id: scene.wled_panel_candy_cane
+  ```
+
+- **A team theme on game day.** Sports teams aren't in the Theme list (there are over 150), but any theme can be set by name. The panel shows the exact topic on its Home Assistant page:
+
+  ```yaml
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: wledpanel/<your panel id>/theme/set
+        payload: Kansas City Chiefs
+  ```
+
+Good to know:
+
+- Commands from Home Assistant follow the same rules as schedules: a controller that another app (xLights, FPP) is streaming to is left alone and catches up when that app stops.
+- The panel's entities are separate from Home Assistant's own WLED integration, which keeps working for single controllers.
+- Schedules in the panel and automations in Home Assistant can both be used. If they fight over the same lights, the last one to run wins.
 
 ---
 

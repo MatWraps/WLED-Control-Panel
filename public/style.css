@@ -809,3 +809,5 @@ label.giveway input { margin-top: 3px; flex: none; }
 .upd-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 #updDlg .warn { color: #ffb347; }
 .dot.upd { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+pre.code { margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 12px; overflow-x: auto; white-space: pre; }
+.hint.warn { color: #ffb347; }

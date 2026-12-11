@@ -23,6 +23,7 @@ const musicAssistant = require('./lib/musicassistant');
 const drive = require('./lib/drive');
 const media = require('./lib/media');
 const matrix = require('./lib/matrix');
+const hass = require('./lib/hass');
 const scenes = require('./lib/scenes');
 const updater = require('./lib/updater');
 
@@ -452,6 +453,15 @@ async function api(req, res, parts) {
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
+  if (resource === 'homeassistant') { // the panel as a device in Home Assistant (MQTT discovery), see lib/hass.js
+    try {
+      if (!id && method === 'GET') return send(res, 200, hass.status());
+      if (!id && method === 'PUT') return send(res, 200, await hass.setSettings(await readBody(req)));
+      if (id === 'republish' && method === 'POST') { hass.sync(true); return send(res, 200, hass.status()); }
+      if (id === 'run' && method === 'POST') { const b = await readBody(req); return send(res, 200, await hass.runLook(b.kind, b.id)); }
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
   if (resource === 'security') {
     if (method === 'GET') return send(res, 200, auth.status(req));
     if (method === 'PUT') { try { auth.set(await readBody(req)); return send(res, 200, auth.status(req)); } catch (e) { return send(res, 400, { error: e.message }); } }
@@ -632,6 +642,17 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// The panel as a device in Home Assistant (MQTT discovery). See lib/hass.js.
+function startHass() {
+  return hass.init({
+    show, scenes, scheduler, backoff, drive, runScan,
+    takeover: () => scenes.interrupted(), // HA changed the lights itself: a scene playlist steps aside
+    applyGivingWay: scheduler.applyGivingWay,
+    deviceState: id => { const s = perf.latest(id), l = lastState.get(id); return s || (l ? { t: 0, on: l.on !== false, bri: l.bri } : null); },
+    stopMapper: () => { if (mapper.status().active) mapper.stop(); },
+  });
+}
+
 function start(onListening) {
   server.listen(PORT, HOST, () => {
     console.log(`WLED Panel running at http://localhost:${PORT}`);
@@ -642,6 +663,7 @@ function start(onListening) {
     backup.startDaily();
     updater.start();
     musicAssistant.init({ show, mapper, beforeChange: ids => autoBackup(ids, 'before-audio', 'Before switching to Music Assistant audio') });
+    startHass().catch(e => console.log('[home assistant] ' + e.message));
     if (process.env.WLED_PANEL_NO_SCAN !== '1') runScan().then(s => console.log(`Startup scan found ${s.found} WLED device(s).`));
     if (onListening) onListening(PORT);
   });
@@ -650,4 +672,4 @@ function start(onListening) {
 
 if (require.main === module) start();
 
-module.exports = { server, start, runScan, applyToDevices, PORT };
+module.exports = { server, start, startHass, runScan, applyToDevices, PORT };

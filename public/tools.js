@@ -39,12 +39,14 @@
     $('#tabPerf').classList.toggle('hidden', tab !== 'perf');
     $('#tabBackup').classList.toggle('hidden', tab !== 'backup');
     $('#tabRemote').classList.toggle('hidden', tab !== 'remote');
+    $('#tabHa').classList.toggle('hidden', tab !== 'ha');
     $('#schedClock').classList.toggle('hidden', tab !== 'sched');
     if (tab === 'sched') window.PanelSchedule.show(); else window.PanelSchedule.hide();
     clearInterval(T.perfTimer);
     if (tab === 'perf') { loadPerf(true); T.perfTimer = setInterval(() => loadPerf(false), 3000); }
     if (tab === 'backup') loadBackups();
     if (tab === 'remote') loadRemote();
+    if (tab === 'ha') loadHa();
   }
 
   // ---------- Performance ----------
@@ -236,6 +238,67 @@
           el('div', { class: 'lrow' }, el('button', { class: 'btn primary', onclick: () => save(true) }, st.enabled ? 'Save' : 'Turn on password'), st.enabled && el('button', { class: 'btn ghost', onclick: () => { if (confirm('Turn the password off?')) save(false); } }, 'Turn off'))),
         el('p', { class: 'hint' }, `You are connected from ${st.you.ip} (${st.you.local ? 'home network' : 'outside your home network'}).`)),
     );
+  }
+
+  // ---------- Home Assistant (MQTT discovery, see lib/hass.js) ----------
+  async function loadHa(again = 0) {
+    let st;
+    try { st = await api('homeassistant'); } catch (e) { return toast(e.message, true); }
+    if (T.tab !== 'ha') return;
+    const on = st.status === 'connected';
+    const where = st.using ? `${st.using.host}:${st.using.port}` : '';
+    const line = on ? `✓ Connected to the MQTT broker at ${where}. ${st.entities} entities are in Home Assistant under the device "WLED Panel".`
+      : st.status === 'connecting' ? `Connecting to ${where || 'the broker'}...${st.error ? ' ' + st.error + '.' : ''}`
+      : st.status === 'error' ? `Not connected: ${st.error}.` : 'Off.';
+    const save = async body => {
+      try { await api('homeassistant', 'PUT', body); toast(body.enabled === false ? 'Home Assistant link turned off' : 'Saved. Connecting...'); }
+      catch (e) { return toast(e.message, true); }
+      loadHa(); setTimeout(() => loadHa(), 2500);
+    };
+    const B = st.broker;
+    const host = el('input', { type: 'text', class: 'search', value: B.host, placeholder: 'homeassistant.local or 192.168.1.10' });
+    const port = el('input', { type: 'number', class: 'search', value: B.port || '', placeholder: '1883' });
+    const user = el('input', { type: 'text', class: 'search', value: B.username, autocomplete: 'off' });
+    const pw = el('input', { type: 'password', class: 'search', placeholder: B.hasPassword ? 'Leave empty to keep the saved one' : '', autocomplete: 'new-password' });
+    const tlsBox = el('input', { type: 'checkbox', checked: B.tls });
+    const code = t => el('pre', { class: 'code' }, t);
+    $('#haBody').replaceChildren(
+      el('div', { class: 'card sched-card' },
+        el('h3', {}, 'Connection ' + (on ? '✓ on' : st.enabled ? '' : '(off)')),
+        el('p', { class: 'hint' }, 'The panel shows up in Home Assistant as a device with scenes, lights and sensors, through MQTT. Home Assistant automations, dashboards and voice assistants can then turn on your scenes and themes, and switch your groups.'),
+        el('p', { class: st.error && !on ? 'hint warn' : 'hint' }, line),
+        st.addon ? el('div', {},
+          el('p', { class: 'hint' }, 'Running as a Home Assistant add-on: the panel uses Home Assistant\'s own MQTT broker automatically. If you don\'t have one yet, install the Mosquitto broker add-on (Settings > Add-ons > Add-on store), then add the MQTT integration when Home Assistant offers it.'),
+          el('div', { class: 'lrow' }, st.enabled ? el('button', { class: 'btn ghost', onclick: () => save({ enabled: false }) }, 'Turn off') : el('button', { class: 'btn primary', onclick: () => save({ enabled: true }) }, 'Turn on')))
+        : st.fromEnv ? el('p', { class: 'hint' }, 'The broker is set on the server with MQTT_URL.')
+        : el('div', {},
+          el('p', { class: 'hint' }, 'Enter your MQTT broker. With the Mosquitto add-on that is your Home Assistant address, port 1883, and a Home Assistant user name and password (or a user made for MQTT).'),
+          el('label', { class: 'field' }, 'Broker address', host),
+          el('label', { class: 'field' }, 'Port', port),
+          el('label', { class: 'field' }, 'User name', user),
+          el('label', { class: 'field' }, 'Password', pw),
+          el('label', { class: 'field' }, el('span', {}, tlsBox, ' Use TLS (usually port 8883)')),
+          el('div', { class: 'lrow' },
+            el('button', { class: 'btn primary', onclick: () => save({ enabled: true, host: host.value, port: port.value, username: user.value, password: pw.value || undefined, tls: tlsBox.checked }) }, st.enabled ? 'Save and reconnect' : 'Connect'),
+            st.enabled && el('button', { class: 'btn ghost', onclick: () => save({ enabled: false }) }, 'Turn off'))),
+        on && el('div', { class: 'lrow' }, el('button', { class: 'btn ghost xs', title: 'Send every entity to Home Assistant again', onclick: async () => { await api('homeassistant/republish', 'POST'); toast('Sent to Home Assistant again'); } }, '⟳ Send again'))),
+      el('div', { class: 'card sched-card' },
+        el('h3', {}, 'What you get in Home Assistant'),
+        el('ul', { class: 'steps' },
+          el('li', {}, el('b', {}, 'A scene for each of your scenes'), el('div', { class: 'hint' }, st.looks.length ? st.looks.map(l => l.name).join(', ') : 'Save a scene (☆ anywhere in the panel) and it appears here.')),
+          el('li', {}, el('b', {}, 'Scene and Theme pickers'), el('div', { class: 'hint' }, 'Pick a scene or a holiday/season theme from one list. Picking None stops what\'s playing.')),
+          el('li', {}, el('b', {}, 'A light for each group, plus All lights'), el('div', { class: 'hint' }, 'On/off, brightness and color. The themes are in its effect list.')),
+          el('li', {}, el('b', {}, 'Switches'), el('div', { class: 'hint' }, 'Turn each schedule on or off (handy while you\'re away), and Give way to other apps.')),
+          el('li', {}, el('b', {}, 'Status'), el('div', { class: 'hint' }, 'Now playing, Driving (native / streamed), Controllers online, Giving way. Plus Stop show and Find controllers buttons.')))),
+      el('div', { class: 'card sched-card' },
+        el('h3', {}, 'Examples'),
+        el('p', { class: 'hint' }, 'Voice: "Hey Google, activate Candy cane" or "Hey Google, turn on Porch" once the entities are exposed to your assistant (Settings > Voice assistants > Expose).'),
+        el('p', { class: 'hint' }, 'A Big show at sunset (Settings > Automations, Edit in YAML):'),
+        code('triggers:\n  - trigger: sun\n    event: sunset\nactions:\n  - action: scene.turn_on\n    target:\n      entity_id: scene.wled_panel_candy_cane'),
+        el('p', { class: 'hint' }, 'A theme on game day (any team works by name, even ones not in the list):'),
+        code(`actions:\n  - action: mqtt.publish\n    data:\n      topic: ${st.topic}/theme/set\n      payload: Kansas City Chiefs`)),
+    );
+    if (st.status === 'connecting' && again < 5) setTimeout(() => loadHa(again + 1), 3000);
   }
 
   function init() {

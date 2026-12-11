@@ -877,6 +877,105 @@ const call = async (p, method = 'GET', body) => {
     assert.strictEqual((await call('setup')).body.done, true);
   }
 
+  // Home Assistant: MQTT discovery entities, commands from HA, removal of stale entities, login errors
+  {
+    const fakeMqtt = require('../sim/fake-mqtt');
+    const broker = fakeMqtt.start(18831, { username: 'ha', password: 'pw' });
+    const hass = require('../lib/hass');
+    const wait = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } throw new Error('timed out waiting'); };
+    await require('../server').startHass();
+    assert.strictEqual(hass.status().enabled, false, 'off until a broker is set (not in the add-on)');
+    // Wrong password: shows a clear error, never connects
+    let hs = (await call('homeassistant', 'PUT', { host: '127.0.0.1', port: 18831, username: 'ha', password: 'nope' })).body;
+    assert.strictEqual(hs.enabled, true);
+    await wait(() => /user name or password/.test(hass.status().error || ''));
+    assert.ok(!JSON.stringify((await call('homeassistant')).body).includes('nope'), 'password never leaves the server');
+    assert.ok(!JSON.stringify((await call('schedules')).body).includes('nope'));
+    hs = (await call('homeassistant', 'PUT', { password: 'pw' })).body;
+    await wait(() => hass.status().status === 'connected');
+    const pre = 'homeassistant/', node = hass.status().nodeId, b = hass.status().topic;
+    const cfgOf = (comp, oid) => { const v = broker.retained.get(`${pre}${comp}/${node}/${oid}/config`); return v && JSON.parse(v.toString()); };
+    const hsScene = (await call('scenes', 'POST', { name: 'HA Candy', look: { kind: 'look', seg: { col: [[255, 0, 0], [255, 255, 255]], fxName: 'Chase 3', sx: 77 } } })).body;
+    const hsShow = (await call('scenes', 'POST', { name: 'HA Wave', look: { kind: 'show', opts: { source: 'builtin', effect: 'palette-wave', palette: [[255, 0, 0], [0, 255, 0]], speed: 1, mode: 'auto' } } })).body;
+    hass.sync();
+    const sceneCfg = await wait(() => cfgOf('scene', 'scene_' + hsScene.id.toLowerCase()));
+    assert.strictEqual(sceneCfg.name, 'HA Candy');
+    assert.ok(!Object.keys(Object.fromEntries(broker.retained)).some(t => /\/scene\/[^/]+\/(show|playlist)_/.test(t)), 'old presets/playlists only appear as scenes');
+    assert.strictEqual(sceneCfg.device.name, 'WLED Panel');
+    assert.strictEqual(broker.retained.get(b + '/status').toString(), 'online');
+    const sel = cfgOf('select', 'scene');
+    assert.ok(sel.options.includes('None') && sel.options.includes('HA Candy') && sel.options.includes('HA Wave'));
+    assert.ok(cfgOf('select', 'theme').options.includes('Christmas: Classic red & green'));
+    const yardKey = 'g_' + g.id.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const yardLight = cfgOf('light', 'light_' + yardKey);
+    assert.strictEqual(yardLight.name, 'Yard'); assert.strictEqual(yardLight.schema, 'json');
+    assert.ok(cfgOf('light', 'light_all') && cfgOf('button', 'stop_show') && cfgOf('sensor', 'driving') && cfgOf('binary_sensor', 'giving_way') && cfgOf('switch', 'give_way'));
+    // Activate a scene from HA -> every controller runs it; select + "Now playing" follow
+    broker.publish(sceneCfg.command_topic, 'ON');
+    await wait(() => fakes.slice(0, 3).every(f => f.dev.state.seg[0].fx === sim.EFFECTS.indexOf('Chase 3') && f.dev.state.seg[0].sx === 77));
+    await wait(() => broker.retained.get(b + '/scene/state')?.toString() === 'HA Candy');
+    assert.strictEqual(broker.retained.get(b + '/now/state').toString(), 'HA Candy');
+    assert.strictEqual((await call('scenes')).body.active.id, hsScene.id);
+    // A Big show scene from the Scene select; "None" stops it
+    broker.publish(b + '/scene/set', 'HA Wave');
+    await wait(() => require('../lib/show').status().running);
+    await wait(() => broker.retained.get(b + '/scene/state')?.toString() === 'HA Wave');
+    broker.publish(b + '/scene/set', 'None');
+    await wait(() => !require('../lib/show').status().running);
+    await wait(() => broker.retained.get(b + '/scene/state')?.toString() === 'None');
+    // Theme select -> every controller gets the theme's colors and first look
+    broker.publish(b + '/theme/set', 'Christmas: Classic red & green');
+    await wait(() => fakes[0].dev.state.seg[0].col[0][0] === 255 && fakes[0].dev.state.seg[0].col[0][1] === 0);
+    await wait(() => fakes[1].dev.state.seg[0].fx === sim.EFFECTS.indexOf('Running')); // candy cane look -> Running
+    await wait(() => broker.retained.get(b + '/theme/state')?.toString() === 'Christmas: Classic red & green');
+    // Group light: off, then on with brightness + color, then a theme as the effect
+    broker.publish(yardLight.command_topic, JSON.stringify({ state: 'OFF' }));
+    await wait(() => fakes[0].dev.state.on === false && fakes[1].dev.state.on === false);
+    await wait(() => JSON.parse(broker.retained.get(yardLight.state_topic)?.toString() || '{}').state === 'OFF');
+    broker.publish(yardLight.command_topic, JSON.stringify({ state: 'ON', brightness: 99, color: { r: 0, g: 0, b: 255 } }));
+    await wait(() => fakes[0].dev.state.on === true && fakes[0].dev.state.bri === 99 && fakes[0].dev.state.seg[0].col[0][2] === 255 && fakes[0].dev.state.seg[0].fx === 0);
+    const ls = await wait(() => { const j = JSON.parse(broker.retained.get(yardLight.state_topic)?.toString() || '{}'); return j.state === 'ON' && j.brightness === 99 && j; });
+    assert.deepStrictEqual(ls.color, { r: 0, g: 0, b: 255 });
+    broker.publish(yardLight.command_topic, JSON.stringify({ state: 'ON', effect: 'Halloween: ' + require('../lib/themes').THEMES.find(t => t.cat === 'halloween').name }));
+    await wait(() => fakes[1].dev.state.seg[0].col[0][0] > 200 && fakes[1].dev.state.seg[0].col[0][2] < 50 && fakes[1].dev.state.seg[0].fx !== 0);
+    // Teams aren't in the dropdown but can be set by name
+    assert.ok(hass.findTheme('Kansas City Chiefs'));
+    // Schedule switch
+    const hsSched = (await call('schedules', 'POST', { name: 'HA test', start: { type: 'time', time: '05:00' }, targets: { all: true }, action: { type: 'on' } })).body;
+    hass.sync();
+    const swCfg = await wait(() => cfgOf('switch', 'schedule_' + hsSched.id.toLowerCase()));
+    broker.publish(swCfg.command_topic, 'OFF');
+    await wait(() => (require('../lib/scheduler').list().find(x => x.id === hsSched.id) || {}).enabled === false);
+    await call('schedules/' + hsSched.id, 'DELETE');
+    // Deleting a scene removes it from HA
+    await call(`scenes/${hsScene.id}`, 'DELETE'); await call(`scenes/${hsShow.id}`, 'DELETE');
+    hass.sync();
+    await wait(() => !cfgOf('scene', 'scene_' + hsScene.id.toLowerCase()) && !cfgOf('switch', 'schedule_' + hsSched.id.toLowerCase()));
+    // Stale retained config left from an older run is cleaned up on reconnect
+    broker.retained.set(`${pre}scene/${node}/show_gone/config`, Buffer.from('{"name":"Old"}'));
+    await call('homeassistant/republish', 'POST');
+    broker.retained.set(b + '/theme/set', Buffer.from('Halloween: ' + require('../lib/themes').THEMES.find(t => t.cat === 'halloween').name)); // an old retained command
+    fakes[0].dev.state.seg[0].col[0] = [1, 2, 3];
+    hass.connect(); await wait(() => hass.status().status === 'connected');
+    await wait(() => !broker.retained.has(`${pre}scene/${node}/show_gone/config`));
+    await new Promise(r => setTimeout(r, 200));
+    assert.deepStrictEqual(fakes[0].dev.state.seg[0].col[0], [1, 2, 3], 'a retained (old) command is never acted on');
+    broker.retained.delete(b + '/theme/set');
+    // HA restarting (birth message) gets everything again
+    const before = broker.seen.length;
+    broker.publish(pre + 'status', 'online');
+    await wait(() => broker.seen.slice(before).some(m => m.topic.endsWith('/select/' + node + '/scene/config')), 5000);
+    // Turning it off says goodbye
+    await call('homeassistant', 'PUT', { enabled: false });
+    await wait(() => broker.retained.get(b + '/status')?.toString() === 'offline');
+    assert.strictEqual(hass.status().status, 'off');
+    // MQTT topic matching
+    const { matches, parseUrl } = require('../lib/mqtt');
+    assert.ok(matches('a/+/c', 'a/b/c') && matches('a/#', 'a/b/c') && !matches('a/+', 'a/b/c') && !matches('a/b', 'a'));
+    assert.deepStrictEqual(parseUrl('mqtt://u%40x:p@broker:1884'), { host: 'broker', port: 1884, tls: false, username: 'u@x', password: 'p' });
+    broker.close();
+  }
+
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');
   assert.strictEqual((await call('groups')).body[0].members.length, 2);
