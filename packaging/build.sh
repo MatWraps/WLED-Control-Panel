@@ -25,7 +25,7 @@ fetch() { # download a Node release file and check it against the official check
 # 1. The app itself (same for every platform: bonjour-service is plain JavaScript)
 APP="$WORK/app"
 mkdir -p "$APP"
-cp -r "$SRC/server.js" "$SRC/package.json" "$SRC/package-lock.json" "$SRC/lib" "$SRC/public" "$SRC/README.md" "$APP/"
+cp -r "$SRC/server.js" "$SRC/package.json" "$SRC/package-lock.json" "$SRC/lib" "$SRC/public" "$SRC/media" "$SRC/README.md" "$APP/"
 mkdir -p "$APP/packaging" && cp "$HERE/launcher.js" "$APP/packaging/"
 (cd "$APP" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
 python3 "$HERE/make-icons.py" "$WORK"

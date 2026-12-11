@@ -136,7 +136,7 @@ function renderDriveNote() {
     text = [el('b', {}, '⚡ Native. '), S.cur.type === 'device' ? 'This controller runs its own effect' : 'Every controller here runs its own effect', by ? ` (from ${by}). ` : '. ', 'The panel only sends a short command when you change something.'];
   } else {
     text = [el('b', {}, m === 'mixed' ? '🔀 Partly streamed. ' : '📡 Streamed. '), `${streamedBy.join(', ')} is sending ${m === 'mixed' ? 'some of these controllers' : S.cur.type === 'device' ? 'this controller' : 'these controllers'} every pixel, so changes you make here won't show until it stops.`,
-      ours ? el('button', { class: 'btn ghost', onclick: async () => { await api('show/stop', { method: 'POST', body: {} }).catch(() => {}); await api('mapper/stop', { method: 'POST', body: {} }).catch(() => {}); window.PanelLayout?.refreshShow?.().catch(() => {}); refreshDrive(); } }, 'Stop the stream') : ' Turn it off in the other app.'];
+      ours ? el('button', { class: 'btn ghost', onclick: async () => { await api('show/stop', { method: 'POST', body: {} }).catch(() => {}); await api('mapper/stop', { method: 'POST', body: {} }).catch(() => {}); for (const id of ids) if (/^(Picture|Matrix effect)/.test(S.drive.devices[id]?.by || '') && S.drive.devices[id].mode === 'streamed') await api(`matrix/${id}/stop`, { method: 'POST', body: {} }).catch(() => {}); window.PanelMatrix?.state.d && window.PanelMatrix.state.devId && ids.includes(window.PanelMatrix.state.devId) && (window.PanelMatrix.state.d.playing = null, window.PanelMatrix.render()); window.PanelLayout?.refreshShow?.().catch(() => {}); refreshDrive(); } }, 'Stop the stream') : ' Turn it off in the other app.'];
   }
   box.className = 'drive-note' + (m === 'native' ? '' : ' streamed');
   box.replaceChildren(...text);
@@ -302,9 +302,16 @@ async function openSheet(type, id) {
   $('#tabSegBtn').classList.toggle('hidden', !isDev);
   $('#tabDeviceBtn').classList.toggle('hidden', !isDev);
   $('#tabGroupBtn').classList.toggle('hidden', isDev);
+  $('#tabMatrixBtn').classList.toggle('hidden', !isMatrixSheet());
   showTab('color');
   renderSheet();
   renderDriveNote(); refreshDrive();
+}
+
+// A 2D matrix in WLED, or LEDs whose look is set to "Matrix / panel": show the Matrix tab (it explains setup if needed).
+function isMatrixSheet() {
+  if (S.cur?.type !== 'device') return false;
+  return !!S.cur.full.info?.leds?.matrix || (S.hw.get(S.cur.id)?.outputs || []).some(o => o.style === 'matrix');
 }
 
 function closeSheet() {
@@ -318,9 +325,11 @@ function closeSheet() {
 function showTab(name) {
   $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   $$('.tab').forEach(t => t.classList.toggle('hidden', t.id !== 'tab-' + name));
+  $('#sheet .preview-wrap')?.classList.toggle('hidden', name === 'matrix'); // the Matrix tab has its own grid preview
   if (name === 'scenes') renderScenes();
   if (name === 'group') loadGroupAudio();
   if (name === 'device') { loadDeviceAudio(); renderHardware(); }
+  if (name === 'matrix') { $('#tabMatrixBtn').classList.remove('hidden'); window.PanelMatrix?.open(S.cur.id); }
 }
 
 function renderSheet() {
@@ -718,6 +727,7 @@ async function loadHardware(ids) {
   Preview.key = '';
   if (S.cur?.type === 'device' && ids.includes(S.cur.id)) renderHardware();
   if (S.cur) renderLedStyles();
+  if (S.cur) $('#tabMatrixBtn').classList.toggle('hidden', !isMatrixSheet() && $('#tab-matrix').classList.contains('hidden'));
 }
 
 const STYLE = { // base pitch (px per LED), row height, label
@@ -1206,7 +1216,7 @@ $('#selGroup').addEventListener('click', async () => {
 
 // ---------- Hooks for the layout view ----------
 window.PanelApp = {
-  S, Live, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle,
+  S, Live, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
   selectSegment(segId) { if (!S.cur) return; S.cur.seg = segId; renderSheetState(); },
 };
 $('#btnLayout').addEventListener('click', () => window.PanelLayout.open());

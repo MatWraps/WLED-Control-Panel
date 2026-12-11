@@ -1,6 +1,6 @@
 # WLED Control Panel user guide
 
-**Version 2.3** · One control panel for every WLED controller in your home.
+**Version 2.5** · One control panel for every WLED controller in your home.
 
 ![WLED Control Panel](promo/feature-1-overview.jpg)
 
@@ -24,13 +24,14 @@ Found a bug or have an idea? [Open an issue on GitHub](https://github.com/MatWra
 10. [My house](#my-house)
 11. [Big show](#big-show)
 12. [Create](#create)
-13. [Map lights](#map-lights)
-14. [Schedules](#schedules)
-15. [Health](#health)
-16. [Backups](#backups)
-17. [Remote access and password](#remote-access-and-password)
-18. [Troubleshooting](#troubleshooting)
-19. [Sending feedback](#sending-feedback)
+13. [Matrix panels: pictures, GIFs and 2D effects](#matrix-panels-pictures-gifs-and-2d-effects)
+14. [Map lights](#map-lights)
+15. [Schedules](#schedules)
+16. [Health](#health)
+17. [Backups](#backups)
+18. [Remote access and password](#remote-access-and-password)
+19. [Troubleshooting](#troubleshooting)
+20. [Sending feedback](#sending-feedback)
 
 ---
 
@@ -129,7 +130,7 @@ The menu on the left is grouped by what you want to do. Each item has a one-line
 | Section | Items | Use it for |
 |---|---|---|
 | **Light it up** | Home, Themes, Music | Everyday use: on and off, colors, one-tap looks, lights that move to music |
-| **Design** | My house, Big show, Create, Map lights | Whole-house shows. You set up My house once; the rest build on it. |
+| **Design** | My house, Big show, Create, Matrix & GIFs, Map lights | Whole-house shows, and pictures and GIFs for matrix panels. You set up My house once; Big show, Create and Map lights build on it. |
 | **Automate** | Schedules | Lights on at sunset, off at bedtime |
 | **Setup & care** | Find controllers, Health, Backups, Remote access | When you add hardware or something needs fixing |
 
@@ -191,6 +192,7 @@ At the top is a **live preview** that shows what the LEDs are doing right now, d
 | **Effects** | Effects picked for your kind of lights, then every effect on the controller (see below). |
 | **Palettes** | Every color palette on the controller. |
 | **Themes** | Ready-made looks for this one controller (see [Themes](#themes)). |
+| **🖼 Matrix** | Only on a controller set up as a 2D matrix: pictures, GIFs, 2D effects and picture packs (see [Matrix panels](#matrix-panels-pictures-gifs-and-2d-effects)). |
 | **Segments** | Split the strip into parts that can each do their own thing. Rename a segment, change its LED range, add or delete one, or split the strip evenly. |
 | **Device** | IP address, WLED version, LED count, chip and WiFi signal. Rename or remove the controller, set its audio role, and correct how the preview draws each LED output if it guessed wrong. |
 
@@ -435,6 +437,63 @@ The **Library** tab holds everything you've saved.
 
 ---
 
+## Matrix panels: pictures, GIFs and 2D effects
+
+If one of your controllers drives an LED matrix (a grid of pixels, like a sign or a panel in a window), it gets a **🖼 Matrix** tab. **🖼 Matrix & GIFs** in the sidebar takes you straight there (if you have more than one matrix, it asks which).
+
+> **First, tell WLED it's a matrix.** In WLED open **Config > 2D Configuration**, choose **2D Matrix**, enter the panel's width and height in LEDs and where the first LED is, and save. Until then the Matrix tab shows a button that opens that page.
+
+![The Matrix tab playing a picture on the controller](guide/matrix.jpg)
+
+At the top is a live view of the grid, what's playing, and how it's playing.
+
+### On the controller or streamed
+
+Pictures can play two ways, just like [native and streamed effects](#native-or-streamed-how-your-lights-are-driven):
+
+| Pictures run | What happens | Good to know |
+|---|---|---|
+| **⚡ On the controller** | The panel fits the picture to your matrix, saves it on the controller as a small GIF, and turns on WLED's **Image** effect. | Plays by itself, keeps going when the panel is closed, and uses no WiFi while it plays. Needs WLED 0.15 or newer on an ESP32. |
+| **📡 Streamed** | The panel plays the picture and sends the pixels to the matrix. | Works on any WLED matrix, ESP8266 included, but the panel's computer has to stay on. |
+| **Auto** (default) | On the controller when it can, streamed when it can't. | The green or orange box says which it picked, and why if it had to stream (old WLED, ESP8266, or not enough room). |
+
+**Speed** makes GIFs play faster or slower. **✕ Take it off** switches the matrix back to a plain color; **■ Stop** ends a stream.
+
+### Pictures & GIFs
+
+- **⬆ Upload picture or GIF**: pick one or more PNG, JPG, WebP or GIF files. Animated GIFs keep their animation. Big pictures are shrunk on the way in.
+- **🔗 From a link**: paste the address of a picture (right-click it and copy the image address).
+- **Fit** decides what happens when the picture isn't the shape of your matrix: **Fill** crops the edges, **Whole picture** adds black bars, **Stretch** squashes it.
+- Tap a picture to play it. ✎ renames it, ⤓ downloads it, 🗑 deletes it from the panel.
+
+Small, bold pixel art looks best. A 32 × 16 matrix has 512 pixels, so a detailed photo turns into a blur.
+
+**On the controller** (fold it open below the pictures) lists the GIFs saved on the controller, their size and the free space left. Play one with ▶ or delete it with 🗑. When the panel saves a new version of the same picture (for example with another Fit), it tidies up the old copy. Only one segment per controller can show a GIF at a time, and WLED shows the file's name as that segment's name while it plays.
+
+### 2D effects
+
+![WLED's 2D effects, grouped and described](guide/matrix-2d.jpg)
+
+Every 2D effect your controller has, grouped into nature & fire, patterns & plasma, shapes & motion and sound reactive, with a line on what each one looks like. They run on the controller (⚡ native) and use the colors and palette from the other tabs. Speed and Intensity are on the **Effects** tab.
+
+### Panel effects
+
+![A holiday countdown drawn by the panel](guide/matrix-fx.jpg)
+
+Effects the panel draws itself at your matrix's exact size and streams to it: **Clock**, **Holiday countdown** (Christmas, New Year, Halloween, 4th of July or Valentine's), **Fireworks**, **Starfield**, **Snow pile**, **Lava lamp**, **Rainbow swirl** and **Bouncing picture** (one of your pictures bouncing off the edges). They use the three colors from the **Color** tab, and **Amount** changes how busy they are.
+
+**💾 Save as GIF** records 6 seconds of an effect into your pictures. Play it from **Pictures & GIFs** and it can run on the controller by itself. The clock and countdown can't be saved, because they change with the time.
+
+### Get more
+
+![Picture packs](guide/matrix-packs.jpg)
+
+Free picture packs: **Christmas**, **Halloween**, **Celebrations** and **Loops & patterns**. They are original pixel art made for the panel. **Add all** puts a whole pack in your pictures, or tap one picture to add just that one. **↻ Check for new packs** looks on GitHub for packs added since your version came out.
+
+To share pictures, **⤓ Save my pictures as a pack file** and send the file; the other person uses **⬆ Import a pack file**. Want more? Search the web for "pixel art GIF" plus your matrix size, and add what you find with **From a link** or **Upload**. Only use pictures you're allowed to.
+
+---
+
 ## Map lights
 
 Placing hundreds of LEDs by hand is tedious. **Map lights** uses a camera to find where every LED really is. It's optional: dragging lights around in My house is enough for most shows. Mapping helps with shapes that are hard to drag into place, like a mega tree, a wreath or windows with many corners.
@@ -564,6 +623,9 @@ Pick **Remote access** in the menu.
 | Big show doesn't light something | Check it's placed in My house, ticked in the list, and its controller is online. |
 | Map lights finds no lights | Film at dusk or later, hold the camera still, start recording before the countdown ends, and keep recording until the flashing stops. Try **Slow** in Timing. |
 | Schedules didn't run | The panel's computer must be on and awake. Check the time zone in Schedules. |
+| The Matrix tab is missing | The controller isn't set up as a 2D matrix. In WLED open **Config > 2D Configuration**, choose **2D Matrix**, enter the size and save, then open the controller again. |
+| A picture plays streamed instead of on the controller | Read the orange box: on-controller pictures need WLED 0.15 or newer on an ESP32, and room on the controller. Delete old GIFs under **On the controller**. |
+| A picture looks shifted, mirrored or scrambled | Check the start corner, serpentine and panel settings in WLED's **2D Configuration**. The panel sends pictures in WLED's grid order. |
 | Something went wrong after a change | **Backups > Restore** the last good backup. |
 
 ---

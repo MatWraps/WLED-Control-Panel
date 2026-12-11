@@ -611,6 +611,105 @@ const call = async (p, method = 'GET', body) => {
   await call('giveway', 'PUT', { enabled: true });
   fakes[1].dev.realtime = null; backoff._reset();
 
+  // ---------- Matrix panels: pictures, GIFs, 2D effects, packs ----------
+  {
+    const GIF = require('../public/gif.js');
+    const mxFake = sim.start(6, 18807);
+    const mx = (await call('devices', 'POST', { ip: '127.0.0.1:18807' })).body;
+    let r = (await call('matrix')).body;
+    assert.deepStrictEqual(r.devices.map(d => [d.name, d.w, d.h]), [['Matrix Sign', 32, 16]], 'only the 2D controller is a matrix');
+    const desc = (await call(`matrix/${mx.id}`)).body;
+    assert.ok(desc.isMatrix && desc.native.ok && desc.seg.w === 32 && desc.seg.h === 16);
+    assert.ok(!(await call(`matrix/${ids[0]}`)).body.isMatrix, 'a strip is not a matrix');
+    const fx2 = (await call(`matrix/${mx.id}/effects2d`)).body.effects;
+    assert.ok(fx2.some(e => e.name === 'Polar Lights' && e.cat === 'Nature & fire') && !fx2.some(e => e.name === 'Chase 3' || e.name === 'Image'));
+    // GIF round trip (encoder/decoder used on both sides)
+    const w = 40, h = 24, frames = [0, 1, 2].map(k => ({ rgb: Uint8Array.from({ length: w * h * 3 }, (_, i) => ((i / 3 | 0) + k * 7) % 200), ms: 150 }));
+    const dec = GIF.decode(GIF.encode(w, h, frames));
+    assert.strictEqual(dec.frames.length, 3); assert.strictEqual(dec.frames[1].ms, 150);
+    assert.strictEqual(dec.frames[2].rgba[4 * 10], frames[2].rgb[3 * 10], 'exact colors when 256 or fewer');
+    // Upload: a big GIF is shrunk to 128 px on its long side
+    const big = Buffer.from(GIF.encode(300, 150, [{ rgb: new Uint8Array(300 * 150 * 3).fill(90), ms: 100 }]));
+    let up = await fetch(`http://127.0.0.1:${PORT}/api/media`, { method: 'POST', headers: { 'Content-Type': 'image/gif', 'X-Name': 'Big%20one.gif' }, body: big });
+    const bigItem = await up.json();
+    assert.strictEqual(up.status, 200); assert.deepStrictEqual([bigItem.name, bigItem.w, bigItem.h], ['Big one', 128, 64]);
+    up = await fetch(`http://127.0.0.1:${PORT}/api/media`, { method: 'POST', headers: { 'Content-Type': 'image/gif' }, body: Buffer.from('not a gif at all') });
+    assert.strictEqual(up.status, 400);
+    // Packs that ship with the panel
+    const cat = (await call('media/catalog')).body;
+    const xmas = cat.packs.find(p => p.id === 'christmas');
+    assert.ok(xmas && xmas.items.length >= 4 && cat.packs.length >= 4);
+    r = (await call('media/catalog/add', 'POST', { packId: 'christmas' })).body;
+    assert.strictEqual(r.added.length, xmas.items.length);
+    assert.strictEqual((await call('media/catalog/add', 'POST', { packId: 'christmas' })).body.added.length, xmas.items.length, 'adding again does not duplicate');
+    assert.strictEqual((await call('media')).body.length, 1 + xmas.items.length);
+    assert.ok((await call('media/catalog')).body.packs.find(p => p.id === 'christmas').items.every(i => i.added));
+    const snowman = (await call('media')).body.find(m => m.ref === 'christmas/snowman.gif');
+    // Native: the picture is fitted, saved on the controller and played by WLED's Image effect
+    let st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: snowman.id, mode: 'auto', fit: 'fill', speed: 2 })).body;
+    assert.strictEqual(st.run, 'native', JSON.stringify(st));
+    const files = Object.keys(mxFake.dev.files);
+    assert.strictEqual(files.length, 1); assert.ok(/^snowman-[0-9a-f]{6}\.gif$/.test(files[0]));
+    const onDev = GIF.decode(mxFake.dev.files[files[0]]);
+    assert.deepStrictEqual([onDev.w, onDev.h], [32, 16], 'GIF made at the segment size');
+    assert.strictEqual(mxFake.dev.state.seg[0].n, files[0]); assert.strictEqual(sim.EFFECTS[mxFake.dev.state.seg[0].fx], 'Image');
+    assert.strictEqual(mxFake.dev.state.seg[0].sx, 192, 'speed 2x -> sx 192');
+    let dv = (await call('drive')).body.devices[mx.id];
+    assert.strictEqual(dv.mode, 'native'); assert.ok(/Snowman/.test(dv.by));
+    assert.deepStrictEqual((await call(`matrix/${mx.id}/files`)).body.files.map(f => f.name), files);
+    // Another fit makes a new file and tidies up the old copy
+    st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: snowman.id, mode: 'native', fit: 'fit' })).body;
+    assert.strictEqual(Object.keys(mxFake.dev.files).length, 1); assert.notStrictEqual(Object.keys(mxFake.dev.files)[0], files[0]);
+    // Streamed on request: DDP frames at 32 x 16, Big show leaves this controller alone
+    const before = mxFake.dev.ddpPackets;
+    st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: bigItem.id, mode: 'stream' })).body;
+    assert.strictEqual(st.run, 'stream'); assert.strictEqual(st.leds, 512);
+    await new Promise(res => setTimeout(res, 700));
+    assert.ok(mxFake.dev.ddpPackets > before, 'streamed over DDP');
+    assert.strictEqual(mxFake.dev.realtime.buf[0], 90, 'picture pixels arrive');
+    dv = (await call('drive')).body;
+    assert.strictEqual(dv.devices[mx.id].mode, 'streamed'); assert.ok(dv.summary.bytesPerSec > 0);
+    assert.ok(require('../lib/backoff') && !require('../lib/backoff').held(mx.id), 'our own stream is not "another app"');
+    // Panel effect (streamed), then recorded into a GIF that can run natively
+    st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'fx', fx: 'countdown', params: { to: 'newyear' } })).body;
+    assert.strictEqual(st.run, 'stream'); assert.strictEqual(st.fps, 30);
+    assert.strictEqual((await call(`matrix/${mx.id}/adjust`, 'POST', { speed: 1.5, params: { to: 'christmas' } })).body.speed, 1.5);
+    const baked = (await call('media/bake', 'POST', { deviceId: mx.id, fx: 'fireworks', seconds: 2 })).body;
+    assert.deepStrictEqual([baked.w, baked.h, baked.source], [32, 16, 'effect']); assert.ok(baked.frames >= 20);
+    assert.strictEqual((await call('media/bake', 'POST', { deviceId: mx.id, fx: 'clock' })).status, 400, 'the clock can only run live');
+    assert.strictEqual((await call(`matrix/${mx.id}/stop`, 'POST')).body.stopped, true);
+    // Not enough room on the controller: auto falls back to streaming and says why
+    mxFake.dev.fsTotal = 50;
+    st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: baked.id, mode: 'auto' })).body;
+    assert.strictEqual(st.run, 'stream'); assert.ok(/Not enough room/.test(st.whyStream));
+    assert.strictEqual((await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: baked.id, mode: 'native' })).status, 400);
+    mxFake.dev.fsTotal = 1408;
+    // Play a file already on the controller; delete it; take a native picture off
+    const f0 = Object.keys(mxFake.dev.files)[0];
+    st = (await call(`matrix/${mx.id}/play-file`, 'POST', { name: f0 })).body;
+    assert.strictEqual(st.run, 'native'); assert.strictEqual(mxFake.dev.state.seg[0].n, f0);
+    await call(`matrix/${mx.id}/stop`, 'POST');
+    assert.strictEqual(mxFake.dev.state.seg[0].n, ''); assert.strictEqual(mxFake.dev.state.seg[0].fx, 0);
+    assert.strictEqual((await call(`matrix/${mx.id}/files`, 'DELETE', { name: f0 })).body.ok, true);
+    assert.strictEqual(Object.keys(mxFake.dev.files).length, 0);
+    // An ESP8266-style controller (no GIF player) streams instead
+    const sv = mxFake.dev.info.arch; mxFake.dev.info.arch = 'esp8266';
+    st = (await call(`matrix/${mx.id}/play`, 'POST', { kind: 'media', mediaId: snowman.id })).body;
+    assert.strictEqual(st.run, 'stream'); assert.ok(/ESP8266/.test(st.whyStream));
+    await call(`matrix/${mx.id}/stop`, 'POST'); mxFake.dev.info.arch = sv;
+    // Share: export and import a pack file; rename and delete
+    const pack = await (await fetch(`http://127.0.0.1:${PORT}/api/media/export?ids=${snowman.id}`)).json();
+    assert.strictEqual(pack.items.length, 1);
+    assert.strictEqual((await call('media/import', 'POST', pack)).body.added.length, 1);
+    assert.strictEqual((await call(`media/${bigItem.id}`, 'PATCH', { name: 'Renamed_pic.png' })).body.name, 'Renamed pic');
+    assert.strictEqual((await call(`media/${bigItem.id}`, 'DELETE')).body.ok, true);
+    assert.strictEqual((await call(`media/${bigItem.id}.gif`)).status, 404);
+    // Link import refuses web pages and odd schemes
+    assert.strictEqual((await call('media/fetch?url=' + encodeURIComponent('file:///etc/passwd'))).status, 400);
+    await call(`devices/${mx.id}`, 'DELETE');
+    mxFake.server.close(); mxFake.dev.udp.close();
+  }
+
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');
   assert.strictEqual((await call('groups')).body[0].members.length, 2);

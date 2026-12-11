@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "about": "Picture packs for WLED Control Panel. Original pixel art, MIT licensed like the app.",
+  "packs": [
+    {
+      "id": "christmas",
+      "name": "Christmas",
+      "desc": "Tree, snowman, candy cane, present and a wreath.",
+      "author": "WLED Control Panel",
+      "license": "MIT",
+      "items": [
+        {
+          "file": "tree.gif",
+          "name": "Christmas tree",
+          "w": 32,
+          "h": 32,
+          "frames": 12
+        },
+        {
+          "file": "snowman.gif",
+          "name": "Snowman",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "candy-cane.gif",
+          "name": "Candy cane",
+          "w": 32,
+          "h": 32,
+          "frames": 10
+        },
+        {
+          "file": "present.gif",
+          "name": "Present",
+          "w": 32,
+          "h": 32,
+          "frames": 12
+        },
+        {
+          "file": "wreath.gif",
+          "name": "Wreath",
+          "w": 32,
+          "h": 32,
+          "frames": 8
+        }
+      ]
+    },
+    {
+      "id": "halloween",
+      "name": "Halloween",
+      "desc": "Jack-o'-lantern, ghost, bats and eyes in the dark.",
+      "author": "WLED Control Panel",
+      "license": "MIT",
+      "items": [
+        {
+          "file": "pumpkin.gif",
+          "name": "Jack-o'-lantern",
+          "w": 32,
+          "h": 32,
+          "frames": 12
+        },
+        {
+          "file": "ghost.gif",
+          "name": "Ghost",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "bats.gif",
+          "name": "Bats and moon",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "eyes.gif",
+          "name": "Eyes in the dark",
+          "w": 32,
+          "h": 32,
+          "frames": 20
+        }
+      ]
+    },
+    {
+      "id": "celebrate",
+      "name": "Celebrations",
+      "desc": "Hearts, a waving flag, a birthday cake and confetti.",
+      "author": "WLED Control Panel",
+      "license": "MIT",
+      "items": [
+        {
+          "file": "heart.gif",
+          "name": "Beating heart",
+          "w": 32,
+          "h": 32,
+          "frames": 12
+        },
+        {
+          "file": "flag.gif",
+          "name": "Waving US flag",
+          "w": 32,
+          "h": 32,
+          "frames": 12
+        },
+        {
+          "file": "cake.gif",
+          "name": "Birthday cake",
+          "w": 32,
+          "h": 32,
+          "frames": 10
+        },
+        {
+          "file": "confetti.gif",
+          "name": "Confetti",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "fireworks.gif",
+          "name": "Fireworks",
+          "w": 32,
+          "h": 32,
+          "frames": 60
+        }
+      ]
+    },
+    {
+      "id": "loops",
+      "name": "Loops & patterns",
+      "desc": "Seamless color loops: spiral, rings, checkers and a sunset.",
+      "author": "WLED Control Panel",
+      "license": "MIT",
+      "items": [
+        {
+          "file": "spiral.gif",
+          "name": "Rainbow spiral",
+          "w": 32,
+          "h": 32,
+          "frames": 20
+        },
+        {
+          "file": "rings.gif",
+          "name": "Pulse rings",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "checkers.gif",
+          "name": "Sliding checkers",
+          "w": 32,
+          "h": 32,
+          "frames": 16
+        },
+        {
+          "file": "sunset.gif",
+          "name": "Sunset",
+          "w": 32,
+          "h": 32,
+          "frames": 20
+        },
+        {
+          "file": "starfield.gif",
+          "name": "Starfield",
+          "w": 32,
+          "h": 32,
+          "frames": 60
+        }
+      ]
+    }
+  ]
+}
