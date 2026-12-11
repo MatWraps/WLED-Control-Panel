@@ -185,6 +185,12 @@ Host networking is needed so the scan can see your LAN. The app uses only relati
 1. Import from xLights (`xlights_networks.xml` for controllers, `xlights_rgbeffects.xml` for models and layout) straight into the 3D layout
 2. Suggestions for effects and groups (premade and AI-driven)
 
+## Support the project
+
+WLED Control Panel is free and open source. If it saves you time or makes your lights better, you can chip in to help keep it going.
+
+<a href="https://www.paypal.com/donate/?business=LLLEXSJFK7YZ8&amp;no_recurring=1&amp;item_name=Help+support+WLED+Control+Panel&amp;currency_code=USD"><img src="https://img.shields.io/badge/Donate-PayPal-0070BA?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="Donate with PayPal"></a>
+
 ## License
 
 [MIT](LICENSE). Free to use, change and share. Not affiliated with the official WLED project.
