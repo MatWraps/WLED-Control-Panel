@@ -18,8 +18,10 @@
       text: 'Turn everything on or off and set overall brightness here. Most days this row is all you need.' },
     { id: 'cards', target: '#devices .card, #groups .card', scope: '#home', title: 'Tap a card for more',
       text: 'Tap any controller or group to pick colors, effects and palettes for just that one. The switch on the card turns it on or off.' },
-    { id: 'themes', target: '#btnThemes', scope: '#home', title: 'Themes: the quickest good look',
-      text: 'One tap sets colors and effects on everything for a holiday, season, party or your team. Start here before tweaking by hand.' },
+    { id: 'scenes', target: '#sceneRow', scope: '#home', title: 'Scenes: your looks, one tap',
+      text: 'A scene remembers a look: theme colors, a whole-house show, or exactly what your lights show now. Tap one to turn it on. Press ☆ Save what\'s on to add one, and Schedules can turn any scene on at sunset.' },
+    { id: 'themes', target: '#btnThemes', scope: '#home', title: 'Themes: ideas to start from',
+      text: 'One tap tries a holiday, season, party or team look on everything. Like it? Press ☆ on the theme to keep it as a scene.' },
     { id: 'select', target: '#btnSelect', scope: '#home', title: 'Select vs. groups',
       text: 'Select is for a quick one-off ("just these three"). If you control the same set often, make it a group instead.' },
     { id: 'pcaudio', target: '[data-nav="music"]', scope: '#home', title: 'Music mode',
@@ -27,14 +29,14 @@
     { id: 'layout', target: '[data-nav="house"]', scope: '#home', title: 'My house: set up once',
       text: 'Place your lights on a 3D model of your house. You only need it for Big show, Create and Map lights, which treat the whole house as one picture.' },
     { id: 'sched', target: '[data-nav="sched"]', scope: '#home', title: 'Schedules',
-      text: 'Turn lights on at sunset, off at bedtime, or switch themes on holidays, without the panel open in a browser.' },
+      text: 'Turn a scene on at sunset and the lights off at bedtime, without the panel open in a browser.' },
     { id: 'care', target: '[data-nav="perf"]', scope: '#home', title: 'Health and Backups',
       text: 'Health shows WiFi, memory and power if something acts up. Backups let you roll a controller back after a change goes wrong.' },
     { id: 'add', target: '#btnAddMenu', scope: '#home', title: 'Adding things',
       text: 'Find new controllers, add one by IP address if a scan misses it, or make a group here.' },
 
     { id: 'sheet', target: '#tabs', scope: '#sheet', title: 'Pick a look, step by step',
-      text: 'Color sets the main colors. Effects makes them move. Palettes swaps the color set an effect uses. Themes are ready-made combos of all three.' },
+      text: 'Color sets the main colors. Effects makes them move. Palettes swaps the color set an effect uses. Themes are ready-made combos of all three. Happy with it? ☆ Save as scene keeps it for one tap later.' },
     { id: 'segs', target: '#tabSegBtn:not(.hidden)', scope: '#sheet', title: 'Segments',
       text: 'Split one strip into parts that each have their own look, for example the roofline peak in red and the sides in green.' },
     { id: 'grouptab', target: '#tabGroupBtn:not(.hidden)', scope: '#sheet', title: 'Group settings',
@@ -132,21 +134,23 @@
   // "?" help: what each part is for, a shortcut to it, and the tips switch.
   const GUIDE = [
     ['Light it up', [
-      ['🏠', 'Home', 'Everyday on/off and brightness. Tap a card for colors and effects.', 'home'],
-      ['🎨', 'Themes', 'One-tap holiday, season and team looks for everything.', 'themes'],
+      ['🏠', 'Home', 'Everyday on/off and brightness, and your favourite scenes. Tap a card for colors and effects.', 'home'],
+      ['✨', 'Scenes', 'Your saved looks. Turn one on with a tap or from a schedule.', 'scenes'],
+      ['🎨', 'Themes', 'Holiday, season and team looks to try, then ☆ to keep as a scene.', 'themes'],
       ['♫', 'Music', 'Lights react to music this computer hears or plays.', 'music'],
     ]],
     ['Design (optional)', [
       ['🏡', 'My house', 'Place lights on a 3D yard. Needed for the three below.', 'house'],
       ['▶', 'Big show', 'One effect across the whole house as one picture.', 'show'],
-      ['🖌', 'Create', 'Paint your own animations, presets and playlists.', 'create'],
+      ['🖌', 'Create', 'Paint your own animations, then ☆ to keep them as scenes.', 'create'],
       ['📷', 'Map lights', 'Film the house to place every LED exactly.', 'map'],
     ]],
     ['Automate', [
-      ['⏰', 'Schedules', 'On at sunset, off at bedtime, themes on holidays.', 'sched'],
+      ['⏰', 'Schedules', 'A scene at sunset, lights off at bedtime.', 'sched'],
       ['🔗', 'Home Assistant', 'Start shows and themes from HA automations and voice.', 'ha'],
     ]],
     ['Setup and care', [
+      ['🧭', 'Setup guide', 'Find, name and place your lights, step by step.', 'setup'],
       ['📡', 'Scan / Add IP', 'Find controllers, or add one by address.', 'scan'],
       ['👥', 'New group', 'Control several controllers as one, every day.', '#btnGroup'],
       ['📈', 'Health', 'WiFi, memory and power when something acts up.', 'perf'],
@@ -164,7 +168,7 @@
       document.body.appendChild(dlg);
       dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     }
-    dlg.innerHTML = `<h3>What's what</h3><p class="hint">Most days you only need Home and Themes. Everything else is there when you want more.</p>
+    dlg.innerHTML = `<h3>What's what</h3><p class="hint">Most days you only need Home and your Scenes. Everything else is there when you want more.</p>
       <div class="help-grid"></div>
       <div class="help-tips"><label class="chk"><input type="checkbox" id="helpTipsOn"> Show tips</label>
       <button class="btn ghost xs" id="helpReset">Show all tips again</button><span class="grow"></span>

@@ -1,5 +1,5 @@
 // 🎨 Create: paint individual LEDs on the layout, build multi-frame animations, save them, and manage
-// presets, playlists and sharing (export/import). Lives inside the Layout view and uses its camera and LEDs.
+// scenes and sharing (export/import). Lives inside the Layout view and uses its camera and LEDs.
 (() => {
   const $ = s => document.querySelector(s);
   const toast = (m, e) => window.PanelApp.toast(m, e);
@@ -219,7 +219,7 @@
       const saved = ST.fx.id && !asNew ? await api('studio/effects/' + ST.fx.id, 'PUT', body) : await api('studio/effects', 'POST', body);
       ST.fx.id = saved.id; ST.dirty = false;
       $('#stuState').textContent = 'Saved';
-      toast(`Saved "${saved.name}". Play it from Big show > My effects, or make a preset in Library.`);
+      toast(`Saved "${saved.name}". Play it from Big show > My effects, or press ☆ in Library to make it a scene.`);
       await refreshLibrary(); renderPaint();
     } catch (e) { toast(e.message, true); }
   }
@@ -239,7 +239,7 @@
   async function del(kind, id, name) { if (!confirm(`Delete "${name}"?`)) return; await api(`studio/${kind}/${id}`, 'DELETE'); await refreshLibrary(); }
 
   function renderLibrary() {
-    const B = $('#stuLibrary'), { effects, presets, playlists } = ST.lib;
+    const B = $('#stuLibrary'), { effects } = ST.lib;
     const row = (title, sub, ...btns) => el('div', { class: 'lib-row' }, el('div', { class: 'lib-name' }, el('b', {}, title), sub && el('small', {}, sub)), el('div', { class: 'lib-btns' }, ...btns));
     const b = (label, title, on, cls = 'ghost') => el('button', { class: `btn ${cls} xs`, title, onclick: on }, label);
     const file = el('input', { type: 'file', accept: '.json,application/json', class: 'hidden' });
@@ -247,54 +247,26 @@
       const f = file.files[0]; if (!f) return;
       try {
         const r = await api('studio/import', 'POST', JSON.parse(await f.text()));
-        toast(`Imported ${r.effects.length} effect(s), ${r.presets.length} preset(s), ${r.playlists.length} playlist(s).${r.remapped ? ' Drawings were fitted to your layout by position.' : ''}`);
-        await refreshLibrary();
+        toast(`Imported ${r.effects.length} effect(s) and ${r.scenes.length} scene(s).${r.remapped ? ' Drawings were fitted to your layout by position.' : ''}`);
+        await refreshLibrary(); window.PanelScenes?.load();
       } catch (e) { toast(e.message.includes('JSON') ? 'That file is not valid JSON' : e.message, true); }
       file.value = '';
     };
-    const presetOpts = () => presets.map(p => el('option', { value: p.id }, p.name));
     B.replaceChildren(...[
       el('h4', {}, 'My effects'),
       effects.length ? null : el('p', { class: 'hint' }, 'Nothing yet. Paint one in the Paint tab and press Save.'),
       ...effects.map(e => row(e.name, `${e.frames.length} frame(s)${e.imported ? ' · imported' : ''}`,
         b('▶', 'Play on the lights', () => play({ source: 'custom', customId: e.id, speed: 1, brightness: 0.85 }), 'primary'),
         b('✎', 'Edit', () => { ST.fx = JSON.parse(JSON.stringify(e)); ST.frame = 0; ST.undo = []; ST.dirty = false; setTab('paint'); $('#stuState').textContent = 'Saved'; togglePlay(false); }),
-        b('☆', 'Make a preset from it', async () => { const name = prompt('Preset name', e.name); if (!name) return; await api('studio/presets', 'POST', { name, opts: { source: 'custom', customId: e.id, speed: 1, brightness: 0.85 } }); refreshLibrary(); }),
+        b('☆', 'Save it as a scene (play it from Home or a schedule)', () => window.PanelScenes.saveDraft({ name: e.name, icon: '🖌', colors: [e.bg].concat(...e.frames.slice(0, 1).map(f => Object.values(f.px).slice(0, 2))).map(c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')), targets: { all: true }, look: { kind: 'show', opts: { source: 'custom', customId: e.id, speed: 1, brightness: 0.85 } } })),
         b('⇪', 'Export to share', () => share({ effects: [e.id] }, e.name)),
         b('🗑', 'Delete', () => del('effects', e.id, e.name), 'danger'))),
-      el('h4', {}, 'Presets'),
-      el('p', { class: 'hint' }, 'A preset remembers an effect with its colors, speed and intensity. Save one from the Big show panel (☆ Save preset) or from one of your effects (☆).'),
-      ...presets.map(p => row(p.name, describe(p.opts),
-        b('▶', 'Play on the lights', () => play(p.opts), 'primary'),
-        b('✎', 'Open in Big show to tweak', () => { LY().openShow(); setTimeout(() => LY().applyShowOpts(p.opts), 300); }),
-        b('⇪', 'Export to share', () => share({ presets: [p.id] }, p.name)),
-        b('🗑', 'Delete', () => del('presets', p.id, p.name), 'danger'))),
-      el('h4', {}, 'Playlists'),
-      el('p', { class: 'hint' }, 'Run presets one after another for set times. Loop it all night, or shuffle.'),
-      ...playlists.map(pl => {
-        const save = async () => { await api('studio/playlists/' + pl.id, 'PUT', pl); };
-        return el('div', { class: 'lib-pl' },
-          row(pl.name, `${pl.entries.length} step(s) · ${Math.round(pl.entries.reduce((a, x) => a + x.dur, 0) / 60 * 10) / 10} min${pl.loop ? ' · loops' : ''}${pl.shuffle ? ' · shuffle' : ''}`,
-            b('▶', 'Play', async () => { try { await LY().save(); await api('show/playlist', 'POST', { playlistId: pl.id }); LY().refreshShow?.(); toast(`Playing "${pl.name}"`); } catch (e) { toast(e.message, true); } }, 'primary'),
-            b('⇪', 'Export to share', () => share({ playlists: [pl.id] }, pl.name)),
-            b('🗑', 'Delete', () => del('playlists', pl.id, pl.name), 'danger')),
-          ...pl.entries.map((en, i) => el('div', { class: 'lrow pl-step' },
-            el('select', { onchange: async e => { en.presetId = e.target.value; await save(); } }, ...presetOpts().map(o => { o.selected = o.value === en.presetId; return o; })),
-            el('input', { class: 'num', type: 'number', min: 2, value: en.dur, title: 'Seconds', onchange: async e => { en.dur = Math.max(2, Number(e.target.value) || 30); await save(); refreshLibrary(); } }), 's',
-            b('✕', 'Remove step', async () => { pl.entries.splice(i, 1); await save(); refreshLibrary(); }))),
-          el('div', { class: 'lrow' },
-            presets.length ? b('+ Step', 'Add a preset to this playlist', async () => { pl.entries.push({ presetId: presets[0].id, dur: 60 }); await save(); refreshLibrary(); }) : el('span', { class: 'hint' }, 'Save a preset first.'),
-            el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: pl.loop, onchange: async e => { pl.loop = e.target.checked; await save(); } }), ' Loop'),
-            el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: pl.shuffle, onchange: async e => { pl.shuffle = e.target.checked; await save(); } }), ' Shuffle')));
-      }),
-      b('+ New playlist', 'Create a playlist', async () => {
-        const name = prompt('Playlist name', 'Evening show'); if (!name) return;
-        await api('studio/playlists', 'POST', { name, entries: presets.slice(0, 3).map(p => ({ presetId: p.id, dur: 120 })), loop: true });
-        refreshLibrary();
-      }),
+      el('h4', {}, 'Scenes'),
+      el('p', { class: 'hint' }, 'Big show presets and playlists are now Scenes: one list for everything you can turn on, from Home, the Scenes page or a schedule. Press ☆ on an effect above to make it a scene.'),
+      el('div', { class: 'lrow' }, b('✨ Open Scenes', 'See and play your scenes', () => window.PanelNav?.go('scenes'), 'primary')),
       el('h4', {}, 'Share'),
       el('p', { class: 'hint' }, 'Export saves a .json file you can send to a friend or keep as a backup. Imported drawings are fitted onto your own layout by where the LEDs sit.'),
-      el('div', { class: 'lrow' }, b('⇪ Export everything', 'Download all effects, presets and playlists', () => share({ all: true }, 'wled-panel-library')), b('⇩ Import a file', 'Load a shared .json file', () => file.click()), file),
+      el('div', { class: 'lrow' }, b('⇪ Export everything', 'Download all your effects and scenes', () => share({ all: true }, 'wled-panel-library')), b('⇩ Import a file', 'Load a shared .json file', () => file.click()), file),
     ].flat().filter(Boolean));
   }
 

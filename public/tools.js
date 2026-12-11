@@ -261,13 +261,11 @@
     const user = el('input', { type: 'text', class: 'search', value: B.username, autocomplete: 'off' });
     const pw = el('input', { type: 'password', class: 'search', placeholder: B.hasPassword ? 'Leave empty to keep the saved one' : '', autocomplete: 'new-password' });
     const tlsBox = el('input', { type: 'checkbox', checked: B.tls });
-    const kinds = {};
-    for (const l of st.looks) (kinds[l.kind] ||= []).push(l.name);
     const code = t => el('pre', { class: 'code' }, t);
     $('#haBody').replaceChildren(
       el('div', { class: 'card sched-card' },
         el('h3', {}, 'Connection ' + (on ? '✓ on' : st.enabled ? '' : '(off)')),
-        el('p', { class: 'hint' }, 'The panel shows up in Home Assistant as a device with scenes, lights and sensors, through MQTT. Home Assistant automations, dashboards and voice assistants can then start your Big shows, playlists and themes, and switch your groups.'),
+        el('p', { class: 'hint' }, 'The panel shows up in Home Assistant as a device with scenes, lights and sensors, through MQTT. Home Assistant automations, dashboards and voice assistants can then turn on your scenes and themes, and switch your groups.'),
         el('p', { class: st.error && !on ? 'hint warn' : 'hint' }, line),
         st.addon ? el('div', {},
           el('p', { class: 'hint' }, 'Running as a Home Assistant add-on: the panel uses Home Assistant\'s own MQTT broker automatically. If you don\'t have one yet, install the Mosquitto broker add-on (Settings > Add-ons > Add-on store), then add the MQTT integration when Home Assistant offers it.'),
@@ -287,16 +285,16 @@
       el('div', { class: 'card sched-card' },
         el('h3', {}, 'What you get in Home Assistant'),
         el('ul', { class: 'steps' },
-          el('li', {}, el('b', {}, 'A scene for each look'), el('div', { class: 'hint' }, st.looks.length ? Object.entries(kinds).map(([k, v]) => `${k}: ${v.join(', ')}`).join('. ') : 'Save a Big show preset or a playlist (Create > Library) and it appears here.')),
-          el('li', {}, el('b', {}, 'Scene and Theme pickers'), el('div', { class: 'hint' }, 'Pick a look or a holiday/season theme from one list. Picking None stops the show.')),
+          el('li', {}, el('b', {}, 'A scene for each of your scenes'), el('div', { class: 'hint' }, st.looks.length ? st.looks.map(l => l.name).join(', ') : 'Save a scene (☆ anywhere in the panel) and it appears here.')),
+          el('li', {}, el('b', {}, 'Scene and Theme pickers'), el('div', { class: 'hint' }, 'Pick a scene or a holiday/season theme from one list. Picking None stops what\'s playing.')),
           el('li', {}, el('b', {}, 'A light for each group, plus All lights'), el('div', { class: 'hint' }, 'On/off, brightness and color. The themes are in its effect list.')),
           el('li', {}, el('b', {}, 'Switches'), el('div', { class: 'hint' }, 'Turn each schedule on or off (handy while you\'re away), and Give way to other apps.')),
           el('li', {}, el('b', {}, 'Status'), el('div', { class: 'hint' }, 'Now playing, Driving (native / streamed), Controllers online, Giving way. Plus Stop show and Find controllers buttons.')))),
       el('div', { class: 'card sched-card' },
         el('h3', {}, 'Examples'),
-        el('p', { class: 'hint' }, 'Voice: "Hey Google, activate Snowfall" or "Hey Google, turn on Porch" once the entities are exposed to your assistant (Settings > Voice assistants > Expose).'),
+        el('p', { class: 'hint' }, 'Voice: "Hey Google, activate Candy cane" or "Hey Google, turn on Porch" once the entities are exposed to your assistant (Settings > Voice assistants > Expose).'),
         el('p', { class: 'hint' }, 'A Big show at sunset (Settings > Automations, Edit in YAML):'),
-        code('triggers:\n  - trigger: sun\n    event: sunset\nactions:\n  - action: scene.turn_on\n    target:\n      entity_id: scene.wled_panel_snowfall'),
+        code('triggers:\n  - trigger: sun\n    event: sunset\nactions:\n  - action: scene.turn_on\n    target:\n      entity_id: scene.wled_panel_candy_cane'),
         el('p', { class: 'hint' }, 'A theme on game day (any team works by name, even ones not in the list):'),
         code(`actions:\n  - action: mqtt.publish\n    data:\n      topic: ${st.topic}/theme/set\n      payload: Kansas City Chiefs`)),
     );

@@ -1,6 +1,6 @@
 # WLED Control Panel user guide
 
-**Version 2.5** · One control panel for every WLED controller in your home.
+**Version 2.7** · One control panel for every WLED controller in your home.
 
 ![WLED Control Panel](promo/feature-1-overview.jpg)
 
@@ -16,23 +16,24 @@ Found a bug or have an idea? [Open an issue on GitHub](https://github.com/MatWra
 2. [Getting started](#getting-started)
 3. [Finding your way around](#finding-your-way-around)
 4. [Home](#home)
-5. [Controlling one controller](#controlling-one-controller)
-6. [Groups](#groups)
-7. [Native or streamed: how your lights are driven](#native-or-streamed-how-your-lights-are-driven)
-8. [Themes](#themes)
-9. [Music](#music)
-10. [My house](#my-house)
-11. [Big show](#big-show)
-12. [Create](#create)
-13. [Matrix panels: pictures, GIFs and 2D effects](#matrix-panels-pictures-gifs-and-2d-effects)
-14. [Map lights](#map-lights)
-15. [Schedules](#schedules)
-16. [Home Assistant: scenes, lights and voice](#home-assistant-scenes-lights-and-voice)
-17. [Health](#health)
-18. [Backups](#backups)
-19. [Remote access and password](#remote-access-and-password)
-20. [Troubleshooting](#troubleshooting)
-21. [Sending feedback](#sending-feedback)
+5. [Scenes](#scenes)
+6. [Controlling one controller](#controlling-one-controller)
+7. [Groups](#groups)
+8. [Native or streamed: how your lights are driven](#native-or-streamed-how-your-lights-are-driven)
+9. [Themes](#themes)
+10. [Music](#music)
+11. [My house](#my-house)
+12. [Big show](#big-show)
+13. [Create](#create)
+14. [Matrix panels: pictures, GIFs and 2D effects](#matrix-panels-pictures-gifs-and-2d-effects)
+15. [Map lights](#map-lights)
+16. [Schedules](#schedules)
+17. [Home Assistant: scenes, lights and voice](#home-assistant-scenes-lights-and-voice)
+18. [Health](#health)
+19. [Backups](#backups)
+20. [Remote access and password](#remote-access-and-password)
+21. [Troubleshooting](#troubleshooting)
+22. [Sending feedback](#sending-feedback)
 
 ---
 
@@ -93,7 +94,18 @@ The panel runs in the background without a window. Opening WLED Panel again just
 
 ### 3. Find your controllers
 
-The first time the panel starts, it searches your network for WLED controllers on its own. They appear as cards within a few seconds.
+The first time you open the panel, the **Setup guide** walks you through four short steps:
+
+1. **Find** your controllers. The panel searches your network; if one is missing, type its address.
+2. **Name** them. Press **💡 Blink** to see which controller is which. Names are also saved on the controllers, unless you untick that.
+3. **Pick a first scene.** Tap an idea (what's in season, warm white or rainbow) to see it on your lights. The one you pick is saved as a [scene](#scenes), and you can have it come on at sunset and go off at 11 PM every day.
+4. **My house** (optional, any time later): place your lights on a picture of your house for whole-house shows.
+
+![The setup guide](guide/setup.jpg)
+
+You can close the guide at any step, and open it again from **Setup & care > Setup guide**. If you already used the panel before version 2.7, it doesn't pop up on its own.
+
+The panel also searches for controllers by itself every time it starts. New ones appear as cards within a few seconds.
 
 - To search again, for example after adding a controller, use **Find controllers** in the menu, or **+ Add > Find controllers**.
 - If a controller doesn't show up (it might be on another subnet, a VLAN or a guest network), use **+ Add > Add by IP address** and type its address, like `192.168.1.87`. You can find it in your router or in the WLED app.
@@ -130,12 +142,12 @@ The menu on the left is grouped by what you want to do. Each item has a one-line
 
 | Section | Items | Use it for |
 |---|---|---|
-| **Light it up** | Home, Themes, Music | Everyday use: on and off, colors, one-tap looks, lights that move to music |
+| **Light it up** | Home, Scenes, Themes, Music | Everyday use: on and off, your saved looks, ideas to try, lights that move to music |
 | **Design** | My house, Big show, Create, Matrix & GIFs, Map lights | Whole-house shows, and pictures and GIFs for matrix panels. You set up My house once; Big show, Create and Map lights build on it. |
-| **Automate** | Schedules | Lights on at sunset, off at bedtime |
-| **Setup & care** | Find controllers, Health, Backups, Remote access | When you add hardware or something needs fixing |
+| **Automate** | Schedules | A scene at sunset, lights off at bedtime |
+| **Setup & care** | Setup guide, Find controllers, Health, Backups, Remote access | When you add hardware or something needs fixing |
 
-On a phone, the menu becomes a bar at the bottom with Home, Themes, My house and Schedules. Everything else is under **☰ More**.
+On a phone, the menu becomes a bar at the bottom with Home, Scenes, Themes and Schedules. Everything else is under **☰ More**.
 
 At the top right of every page:
 
@@ -168,12 +180,50 @@ Home is where most days start and end.
 
   ![Selecting several controllers](guide/select.jpg)
 
+- **Scenes:** your starred [scenes](#scenes), one tap each. The one that's on has a green dot. **☆ Save what's on** saves what your lights show right now as a new scene, and **All scenes ›** opens the Scenes page.
 - **🎨 Themes** opens ready-made looks for everything at once.
 - **⚡ All native** / **📡 Streaming to…** shows at a glance how your lights are being driven and how busy the WiFi is. Tap it for the full list. See [Native or streamed](#native-or-streamed-how-your-lights-are-driven).
 - **Quick groups** suggests groups from words your controllers share, so every controller with "Tree" in its name can become a "Trees" group with one tap.
 - **Groups** and **Devices:** one card each. A card has an on/off switch, a brightness slider, its current colors, a **⚡ Native** or **📡 Streamed** badge, and a small live strip showing what the lights are doing right now. Tap a card to open its full controls.
 
 **Renaming:** tap the ✎ next to a name. By default the new name is also saved on the controller itself, so WLED's own app shows the same name. Untick that option to change the name only in the panel.
+
+---
+
+## Scenes
+
+A **scene** is a look you turn on with one tap. It remembers which lights and what they show. Everything you can save in the panel is a scene: a theme look, a whole-house Big show, your own Create animation, or simply what your lights are showing right now. Starred scenes sit on Home, and [Schedules](#schedules) can turn any scene on.
+
+![Scenes](guide/scenes.jpg)
+
+**Making scenes.** There are a few ways, and you never have to start from a blank page:
+
+- **☆ Save what's on** (on Home and on the Scenes page) saves every controller exactly as it is now: effect, colors, brightness and segments. If a Big show is running, that show is what gets saved.
+- **☆ Save as scene** at the top of a controller or group saves just those lights.
+- **☆** on a theme in [Themes](#themes) saves the look you tried last. Tick **Play it across the whole house as one picture** to save it as a Big show instead.
+- **☆ Save as scene** in [Big show](#big-show), and **☆** on one of your effects in [Create](#create).
+- **+ New scene** on the Scenes page builds one by hand.
+
+**What a scene can show:**
+
+| Kind | What it does |
+|---|---|
+| 🎨 **Colors & effect** | Every controller runs a WLED effect in your colors. Start from any theme, or pick colors and an effect yourself. |
+| 🏠 **Whole-house show** | A Big show: one picture across the whole house (uses My house). |
+| 📸 **What's on now** | Each controller exactly as it was when you saved it, segments and all. |
+| 💾 **WLED preset** | A preset number saved on the controllers themselves. |
+| 🔁 **Playlist** | Other scenes one after another for set times. Loop it all night, or shuffle. |
+| ⏻ **Off** | Turns the lights off. Handy in a schedule. |
+
+![Editing a scene](guide/scene-edit.jpg)
+
+Each scene also has **Which lights** (everything, or chosen groups and controllers), an optional **Brightness**, and **Show it on Home** (the ☆ star on its card).
+
+**Native or streamed is decided for you.** Every scene card says how it will run: **⚡ On the controllers** (light on WiFi, and it keeps going if the panel's computer is off) or **📡 Streamed** (the panel draws every pixel, so its computer has to stay on). Colors & effect, What's on now and WLED presets always run on the controllers. A whole-house show runs on the controllers whenever its effect has a WLED version, and is streamed only when it has to be (your own Create animations, the ♪ sound effects, Follow a master). Hover over **📡 Streamed** to see why. To always stream a whole-house show, tick **Always stream it from the panel** in its editor.
+
+**Turning a scene off:** **⏻ Off** on its card turns off that scene's lights. A playlist that's playing shows at the top of the Scenes page with **Next ⏭** and **■ Stop**. Starting a Big show by hand stops a scene playlist.
+
+**Coming from an older version?** Your Big show presets became scenes, your Create playlists became playlist scenes, and schedules that ran a preset, a playlist or a WLED preset now turn on the matching scene. They still do exactly what they did, with the same lights. Nothing needs redoing.
 
 ---
 
@@ -328,6 +378,7 @@ Pick **Themes** in the menu to apply a look to everything, or open the **Themes*
 - **Search** finds any theme or team by name.
 - Each theme offers a few **one-tap looks**, with the effect, speed and intensity already tuned.
 - **🏠 Whole house** plays the theme across your whole house as a [Big show](#big-show).
+- **☆** keeps the look you tried last as a [scene](#scenes), so it's one tap from Home and can run from a schedule. On a controller's or group's Themes tab, the scene is for those lights only.
 
 Effects are matched by name on each controller, so themes work across different WLED versions.
 
@@ -431,7 +482,7 @@ Big show treats your whole house as one big screen. Pick **Big show** in the men
 4. Adjust **Speed**, **Intensity**, **Size** (streamed only) and **Brightness**. Changes apply live: in native mode each change is one short command per controller.
 5. Press **Start**. The badge shows **⚡ Native** or **📡 Streaming**.
 
-**☆ Save preset** saves the current settings, so you can play them again, or use them in a playlist or schedule.
+**☆ Save as scene** saves the current settings as a [scene](#scenes), so you can play it again from Home, put it in a playlist or run it from a schedule. With **⚡ Each controller** picked, the scene lets the panel decide: it runs on the controllers whenever it can. With **📡 Panel streams** picked, it always streams.
 
 Press **Stop** (or **■ Stop big show** on Home) to end it. After a streamed show, your controllers go back to their own effects a few seconds later. After a native show, they keep showing the effect until you change them.
 
@@ -439,7 +490,7 @@ Press **Stop** (or **■ Stop big show** on Home) to end it. After a streamed sh
 
 ![A Big show running, panel hidden](guide/showfront.jpg)
 
-**Good to know:** during a streamed show, the panel draws every frame and streams it to your controllers 30 times a second (using WLED's DDP protocol). The computer running the panel has to stay on, but the browser can be closed. Presets saved before version 2.3 keep streaming, as they always did; open one, switch it to **⚡ Each controller** and save it again to make it native.
+**Good to know:** during a streamed show, the panel draws every frame and streams it to your controllers 30 times a second (using WLED's DDP protocol). The computer running the panel has to stay on, but the browser can be closed. Presets saved before version 2.3 keep streaming, as they always did. They are scenes now: open one on the Scenes page and untick **Always stream it from the panel** to let it run on the controllers.
 
 ---
 
@@ -456,15 +507,13 @@ Pick **Create** in the menu. The 3D house becomes a canvas where you paint indiv
 - Tick **Show on my lights** to see your painting on the real lights while you work.
 - Name it and press **Save effect**. Play it later from **Big show > My effects**.
 
-### Library: presets, playlists and sharing
+### Library: your effects and sharing
 
-The **Library** tab holds everything you've saved.
+The **Library** tab holds the effects you've painted.
 
-![Library](guide/library.jpg)
-
-- **Presets** remember an effect with its colors, speed and intensity.
-- **Playlists** run presets one after another for set times, with loop and shuffle. Good for "play something different every 5 minutes all night".
-- **Share:** **Export everything** (or ⇪ on one item) saves a `.json` file. **Import a file** loads one from someone else. Drawings are fitted onto your house by where the LEDs sit, so they work even if your house is different.
+- **▶** plays one on your lights, **✎** opens it to edit, and **☆** saves it as a [scene](#scenes), so it's one tap from Home, can go in a playlist and can run from a schedule.
+- Presets and playlists used to live here. They are [scenes](#scenes) now, on their own page.
+- **Share:** **Export everything** saves your effects and scenes in a `.json` file (⇪ on one effect saves just that one). **Import a file** loads one from someone else, including files from older versions. Drawings are fitted onto your house by where the LEDs sit, so they work even if your house is different. Scenes that only make sense in your own house (What's on now, WLED presets) and which lights a scene uses stay at home.
 
 ---
 
@@ -585,8 +634,8 @@ Then press **+ New schedule**, or tap one of the **Ideas** to start from a templ
 - **When:** at a time, or at sunrise, sunset, dawn or dusk, with an offset ("10 minutes before sunset").
 - **Until** (optional): an end time to turn things off again ("off at 11 PM").
 - **Days:** every day or chosen days.
-- **What:** all controllers, or chosen groups and controllers.
-- **Action:** turn on (with a brightness), turn off, run a WLED preset, a Big show preset or a playlist.
+- **Do this:** **Turn on a scene** (the usual choice), turn on as they were (with a brightness), turn off, set brightness, or stop the Big show. To run a Big show, a playlist or a WLED preset, make it a [scene](#scenes) first; **+ New scene** next to the scene list takes you there.
+- **Which lights:** for a scene, **The scene's own lights** is ticked, so the schedule follows the scene. Untick it to pick other lights: all controllers, or chosen groups and controllers.
 
 Each schedule has a switch to pause it, **Run now** to test it, and **Edit**. **Recent activity** at the bottom shows what ran and when.
 
@@ -596,7 +645,7 @@ Schedules run on the panel's computer, so it has to be on, but no browser needs 
 
 ## Home Assistant: scenes, lights and voice
 
-The panel can show up in Home Assistant as a device called **WLED Panel**. Then Home Assistant automations, dashboards and voice assistants can start your Big shows, playlists and themes, and switch your groups, without opening the panel.
+The panel can show up in Home Assistant as a device called **WLED Panel**. Then Home Assistant automations, dashboards and voice assistants can turn on your [scenes](#scenes) and themes, and switch your groups, without opening the panel.
 
 ![Home Assistant](guide/ha.jpg)
 
@@ -613,8 +662,8 @@ The page shows whether it is connected and how many entities it made. **Turn off
 
 | In Home Assistant | What it does |
 |---|---|
-| A **scene** for each Big show preset and playlist | Activate it to start that look. Save a preset or playlist in the panel and its scene appears within a few seconds. Delete it and the scene goes away. |
-| **Scene** picker | All of those looks in one list. **None** stops the show. Shows what's running when it was started as a scene. |
+| A **scene** for each of your [scenes](#scenes) | Activate it to turn that scene on, exactly like tapping it in the panel. Save a scene and it appears in Home Assistant within a few seconds. Delete it and it goes away. |
+| **Scene** picker | All your scenes in one list, showing the one that's on. **None** stops a running show or scene playlist. |
 | **Theme** picker | Every holiday, season and occasion theme (the Themes page), put on every controller using the theme's first look. |
 | A **light** for each group, plus **All lights** | On/off, brightness and color for the whole group. Its **effect** list holds the themes, so you can put Christmas on just the roofline. |
 | A **switch** for each schedule | Pause a schedule from Home Assistant, for example while you're on vacation. |
@@ -624,7 +673,7 @@ The page shows whether it is connected and how many entities it made. **Turn off
 
 **Examples**
 
-- **Voice:** expose the scenes and lights to your assistant (**Settings > Voice assistants > Expose**), then say "Hey Google, activate Snowfall" or "turn on Roofline". Give an entity a shorter **alias** there if the name is long.
+- **Voice:** expose the scenes and lights to your assistant (**Settings > Voice assistants > Expose**), then say "Hey Google, activate Candy cane" or "turn on Roofline". Give an entity a shorter **alias** there if the name is long.
 - **A Big show at sunset** (an automation, edit in YAML):
 
   ```yaml
@@ -634,7 +683,7 @@ The page shows whether it is connected and how many entities it made. **Turn off
   actions:
     - action: scene.turn_on
       target:
-        entity_id: scene.wled_panel_snowfall
+        entity_id: scene.wled_panel_candy_cane
   ```
 
 - **A team theme on game day.** Sports teams aren't in the Theme list (there are over 150), but any theme can be set by name. The panel shows the exact topic on its Home Assistant page:
@@ -671,7 +720,7 @@ Pick **Backups** in the menu.
 
 ![Backups](guide/backup.jpg)
 
-- **+ Back up now** saves every controller's settings, saved presets and current look, plus the panel's own setup (controllers, groups, My house, effects, schedules).
+- **+ Back up now** saves every controller's settings, saved presets and current look, plus the panel's own setup (controllers, groups, My house, effects, scenes, schedules).
 - **What changed** compares a backup with how things are now.
 - **Restore** puts back any part on any controller. Restoring settings restarts the controller, like WLED's own restore page. The panel backs up the current state first, so you can undo a restore.
 - **Automatic backups** are taken once a day, and before the panel changes a controller's settings (renaming, audio sync). The newest 40 are kept, plus any you mark **☆ Keep**.

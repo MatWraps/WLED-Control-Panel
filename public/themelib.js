@@ -41,12 +41,17 @@
     } catch (e) { toast(e.message === 'Place your props in the Layout first' ? 'Whole-house shows use your Layout. Place your props there first.' : e.message, true); }
   }
 
+  // targets: which lights a saved scene goes to (the controller/group the browser was opened from, or everything).
+  let saveTargets = { all: true };
   function themeCard(t, C, apply) {
+    let last = { id: t.looks[0], ...C.looks[t.looks[0]] }; // ☆ saves the look you tried last
+    const icon = C.catById?.[t.cat]?.icon;
     return el('div', { class: 'scene tl-card' },
-      el('div', { class: 'title' }, t.name),
+      el('div', { class: 'title' }, el('span', {}, t.name),
+        el('button', { class: 'sn-star', title: 'Save as a scene (the look you tried last), so it is one tap from Home and Schedules', onclick: () => window.PanelScenes?.saveTheme({ ...t, icon }, last, saveTargets) }, '☆')),
       el('div', { class: 'bar', style: bar(t.hex) }),
       el('div', { class: 'fx' },
-        ...t.looks.map(k => el('button', { onclick: () => apply(t, { id: k, ...C.looks[k] }) }, C.looks[k].name)),
+        ...t.looks.map(k => el('button', { onclick: () => { last = { id: k, ...C.looks[k] }; apply(t, last); } }, C.looks[k].name)),
         el('button', { class: 'tl-house', title: 'Run it across the whole house as one picture (Big show, uses your Layout)', onclick: () => wholeHouse(t) }, '🏠 Whole house')));
   }
 
@@ -62,7 +67,7 @@
       return { id: 'my-team', cat: league, name: name.value || 'My team', hex, colors: rgb, looks: C.byCat.nfl[0].looks, show: 'diagonal-stripes', team: true };
     };
     return el('div', { class: 'scene tl-card tl-own' },
-      el('div', { class: 'title' }, 'Your own team colors'),
+      el('div', { class: 'title' }, el('span', {}, 'Your own team colors'), el('button', { class: 'sn-star', title: 'Save as a scene', onclick: () => window.PanelScenes?.saveTheme(make(), { id: C.byCat.nfl[0].looks[0], ...C.looks[C.byCat.nfl[0].looks[0]] }, saveTargets) }, '☆')),
       el('div', { class: 'tl-colors' }, inputs, name),
       el('div', { class: 'fx' }, ...C.byCat.nfl[0].looks.map(k => el('button', { onclick: () => apply(make(), { id: k, ...C.looks[k] }) }, C.looks[k].name)),
         el('button', { class: 'tl-house', onclick: () => wholeHouse(make()) }, '🏠 Whole house')));
@@ -83,7 +88,7 @@
     pop?.remove();
     pop = el('dialog', { class: 'wide-dlg tl-pop' },
       el('div', { class: 'map-head' }, el('h3', {}, `${cat.icon} ${cat.name}`), el('button', { class: 'btn ghost xs', onclick: () => pop.close() }, '✕')),
-      el('p', { class: 'hint' }, sports ? 'Tap a look to put the team colors on. 🏠 Whole house plays it across every prop in your Layout.' : 'Tap a look to try it. 🏠 Whole house plays the colors across every prop in your Layout as one picture.'),
+      el('p', { class: 'hint' }, (sports ? 'Tap a look to put the team colors on. 🏠 Whole house plays it across every prop in your Layout.' : 'Tap a look to try it. 🏠 Whole house plays the colors across every prop in your Layout as one picture.') + ' Like it? Press ☆ to keep it as a scene.'),
       search, grid);
     pop.addEventListener('close', () => pop.remove());
     document.body.append(pop);
@@ -103,7 +108,8 @@
   }
 
   // Render the browser into a container. apply(theme, look) does the actual change.
-  async function render(box, apply) {
+  async function render(box, apply, { targets } = {}) {
+    saveTargets = targets || { all: true };
     let C;
     try { C = await catalog(); } catch (e) { box.replaceChildren(el('p', { class: 'hint' }, 'Could not load themes: ' + e.message)); return; }
     const results = el('div', { class: 'scenes tl-grid hidden' });
@@ -131,11 +137,11 @@
     const box = el('div', { class: 'tl-box' });
     const dlg = el('dialog', { class: 'wide-dlg tl-pop tl-all' },
       el('div', { class: 'map-head' }, el('h3', {}, '🎨 Themes for everything'), el('button', { class: 'btn ghost xs', onclick: () => dlg.close() }, '✕')),
-      el('p', { class: 'hint' }, 'Pick a category, then a look. It goes to all your controllers.'), box);
+      el('p', { class: 'hint' }, 'Pick a category, then a look. It goes to all your controllers. Press ☆ on a theme to keep it as a scene.'), box);
     dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg);
     dlg.showModal();
-    await render(box, applyAll);
+    await render(box, applyAll, { targets: { all: true } });
   }
   async function applyAll(t, look) {
     const seg = { col: t.colors.slice(0, 3), fxName: look.fx, palName: look.pal || 'Colors Only', sx: look.sx, ix: look.ix };
@@ -162,5 +168,5 @@
     return map;
   }
 
-  window.PanelThemes = { render, openForAll, openCategory, catalog, fillSelect, segFor: (t, look) => ({ col: t.colors.slice(0, 3), fxName: look.fx, palName: look.pal || 'Colors Only', sx: look.sx, ix: look.ix }) };
+  window.PanelThemes = { setTargets: t => { saveTargets = t || { all: true }; }, render, openForAll, openCategory, catalog, fillSelect, segFor: (t, look) => ({ col: t.colors.slice(0, 3), fxName: look.fx, palName: look.pal || 'Colors Only', sx: look.sx, ix: look.ix }) };
 })();

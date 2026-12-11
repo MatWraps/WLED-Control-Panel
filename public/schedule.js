@@ -21,8 +21,10 @@
   }
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const TRIG = { time: 'At a time', sunset: 'Sunset', sunrise: 'Sunrise', dusk: 'Dusk (after sunset)', dawn: 'Dawn (before sunrise)' };
-  const ACT = { on: 'Turn on', off: 'Turn off', brightness: 'Set brightness', wledPreset: 'Run a WLED preset', show: 'Play a Big show preset', playlist: 'Play a playlist', stopShow: 'Stop the Big show' };
-  const SC = { status: null, sun: null, lib: { presets: [], playlists: [] }, timer: null };
+  const ACT = { scene: 'Turn on a scene', on: 'Turn on (as they were)', off: 'Turn off', brightness: 'Set brightness', stopShow: 'Stop the Big show' };
+  // Older schedules (from before scenes) are moved over to scenes by the panel; these names are only shown if one is left.
+  const OLD_ACT = { wledPreset: 'Run a WLED preset', show: 'Play a Big show preset', playlist: 'Play a playlist' };
+  const SC = { status: null, sun: null, lib: { presets: [], playlists: [] }, scenes: [], timer: null };
 
   const fmtTime = (ms, tz) => new Date(ms).toLocaleString([], { timeZone: tz, weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const hm12 = hm => { if (!hm) return '—'; const [h, m] = hm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
@@ -40,17 +42,19 @@
   }
   function targetText(t) {
     const S = window.PanelApp.S;
+    if (t.scene) return 'The scene\'s lights';
     if (t.all) return 'All controllers';
     const names = [...(t.groups || []).map(id => S.groups.find(g => g.id === id)?.name), ...(t.devices || []).map(id => S.devices.find(d => d.id === id)?.name)].filter(Boolean);
     return names.length ? names.join(', ') : 'No controllers picked';
   }
   function actionText(a) {
+    if (a.type === 'scene') { const sc = SC.scenes.find(x => x.id === a.sceneId); return sc ? `${sc.icon || '✨'} ${sc.name}` : '⚠ Scene was deleted'; }
     if (a.type === 'on') return 'Turn on' + (a.bri ? ` at ${Math.round(a.bri / 2.55)}%` : '');
     if (a.type === 'brightness') return `Brightness ${Math.round((a.bri || 128) / 2.55)}%`;
     if (a.type === 'wledPreset') return `WLED preset ${a.ps}`;
     if (a.type === 'show') return 'Big show: ' + (SC.lib.presets.find(p => p.id === a.presetId)?.name || 'missing preset');
     if (a.type === 'playlist') return 'Playlist: ' + (SC.lib.playlists.find(p => p.id === a.playlistId)?.name || 'missing playlist');
-    return ACT[a.type];
+    return ACT[a.type] || OLD_ACT[a.type];
   }
 
   // ---------- location ----------
@@ -109,9 +113,9 @@
   }
 
   const TEMPLATES = [
+    { label: '✨ A scene at sunset, off at 11 PM', s: { name: 'Evening scene', start: { type: 'sunset', offset: 0 }, end: { type: 'time', time: '23:00' }, action: { type: 'scene' }, targets: { scene: true } } },
     { label: '🌇 On at sunset, off at 11 PM', s: { name: 'Sunset to 11 PM', start: { type: 'sunset', offset: 0 }, end: { type: 'time', time: '23:00' }, action: { type: 'on' }, targets: { all: true } } },
     { label: '🌅 Off at sunrise', s: { name: 'Off at sunrise', start: { type: 'sunrise', offset: 0 }, action: { type: 'off' }, targets: { all: true } } },
-    { label: '🎄 Big show at dusk, until midnight', s: { name: 'Evening show', start: { type: 'dusk', offset: 0 }, end: { type: 'time', time: '00:00' }, action: { type: 'playlist' }, targets: { all: true } } },
     { label: '🌙 Dim at 10 PM', s: { name: 'Dim for the night', start: { type: 'time', time: '22:00' }, action: { type: 'brightness', bri: 60 }, targets: { all: true } } },
   ];
   function renderTemplates() {
@@ -135,24 +139,31 @@
   }
   function edit(s, isNew) {
     const S = window.PanelApp.S;
-    s = s ? JSON.parse(JSON.stringify(s)) : { name: 'Lights on', enabled: true, days: [0, 1, 2, 3, 4, 5, 6], start: { type: 'sunset', offset: 0 }, end: null, targets: { all: true }, action: { type: 'on' } };
+    s = s ? JSON.parse(JSON.stringify(s)) : { name: 'Evening scene', enabled: true, days: [0, 1, 2, 3, 4, 5, 6], start: { type: 'sunset', offset: 0 }, end: { type: 'time', time: '23:00' }, targets: { scene: true }, action: { type: 'scene' } };
     if (!s.id) isNew = true;
     $('#schedDlgTitle').textContent = isNew ? 'New schedule' : 'Edit schedule';
     const name = el('input', { type: 'text', value: s.name, maxLength: 60, required: true });
     const start = trigEditor(s.start, false), end = trigEditor(s.end, true);
     const days = DAYS.map((d, i) => el('label', { class: 'day' }, el('input', { type: 'checkbox', checked: s.days.includes(i), value: i }), d));
     const all = el('input', { type: 'checkbox', checked: !!s.targets.all });
+    const own = el('input', { type: 'checkbox', checked: !!s.targets.scene || (s.action.type !== 'scene' ? false : !s.targets.all && !(s.targets.devices || []).length && !(s.targets.groups || []).length) });
+    const ownRow = el('label', { class: 'chk' }, own, ' The scene\'s own lights');
+    const allRow = el('label', { class: 'chk' }, all, ' All controllers');
     const pickers = el('div', { class: 'pick-list' },
       ...S.groups.map(g => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (s.targets.groups || []).includes(g.id), 'data-g': g.id }), ' ▦ ' + g.name)),
       ...S.devices.map(d => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (s.targets.devices || []).includes(d.id), 'data-d': d.id }), ' ⌁ ' + d.name)));
-    const syncAll = () => pickers.classList.toggle('hidden', all.checked); all.onchange = syncAll; syncAll();
-    const act = el('select', {}, ...Object.entries(ACT).map(([k, v]) => el('option', { value: k }, v)));
+    const syncAll = () => { const useOwn = own.checked && act.value === 'scene'; ownRow.classList.toggle('hidden', act.value !== 'scene'); allRow.classList.toggle('hidden', useOwn); pickers.classList.toggle('hidden', all.checked || useOwn); };
+    all.onchange = () => syncAll(); own.onchange = () => syncAll();
+    const act = el('select', {}, ...Object.entries(ACT).map(([k, v]) => el('option', { value: k }, v)), ...(OLD_ACT[s.action.type] ? [el('option', { value: s.action.type }, OLD_ACT[s.action.type])] : []));
     act.value = s.action.type;
     const bri = el('input', { type: 'range', min: 1, max: 100, value: Math.round((s.action.bri || 255) / 2.55) });
     const briVal = el('b', { class: 'val' }, bri.value + '%'); bri.oninput = () => { briVal.textContent = bri.value + '%'; };
     const briRow = el('div', { class: 'lrow' }, el('span', {}, 'Brightness '), bri, briVal);
     const ps = el('input', { type: 'number', class: 'num', min: 1, max: 250, value: s.action.ps || 1 });
     const psRow = el('div', { class: 'lrow' }, el('span', {}, 'WLED preset number (as saved on each controller)'), ps);
+    const scn = el('select', {}, ...(SC.scenes.length ? SC.scenes.map(x => el('option', { value: x.id }, `${x.icon || '✨'} ${x.name}`)) : [el('option', { value: '' }, 'No scenes yet')]));
+    if (s.action.sceneId) scn.value = s.action.sceneId;
+    const scnRow = el('div', { class: 'lrow' }, el('span', {}, 'Scene'), scn, el('button', { type: 'button', class: 'btn ghost xs', title: 'Make a new scene', onclick: () => { $('#schedDlg').close(); window.PanelNav.go('scenes').then(() => window.PanelScenes.edit(null)); } }, '+ New scene'));
     const pre = el('select', {}, ...(SC.lib.presets.length ? SC.lib.presets.map(p => el('option', { value: p.id }, p.name)) : [el('option', { value: '' }, 'No presets yet (Layout > Create > Library)')]));
     if (s.action.presetId) pre.value = s.action.presetId;
     const preRow = el('div', { class: 'lrow' }, el('span', {}, 'Big show preset'), pre);
@@ -160,6 +171,8 @@
     if (s.action.playlistId) pls.value = s.action.playlistId;
     const plRow = el('div', { class: 'lrow' }, el('span', {}, 'Playlist'), pls);
     const syncAct = () => {
+      scnRow.classList.toggle('hidden', act.value !== 'scene');
+      syncAll();
       briRow.classList.toggle('hidden', !['on', 'brightness'].includes(act.value));
       briRow.firstChild.textContent = act.value === 'on' ? 'Brightness (100% keeps what it was)' : 'Brightness';
       psRow.classList.toggle('hidden', act.value !== 'wledPreset');
@@ -172,8 +185,8 @@
       el('label', { class: 'field' }, 'When', start),
       el('label', { class: 'field' }, 'Until', end),
       el('div', { class: 'field' }, 'Days', el('div', { class: 'days' }, ...days)),
-      el('label', { class: 'field' }, 'Do this', act), briRow, psRow, preRow, plRow,
-      el('div', { class: 'field' }, 'Which lights', el('label', { class: 'chk' }, all, ' All controllers'), pickers),
+      el('label', { class: 'field' }, 'Do this', act), scnRow, briRow, psRow, preRow, plRow,
+      el('div', { class: 'field' }, 'Which lights', ownRow, allRow, pickers),
     );
     const dlg = $('#schedDlg');
     dlg.returnValue = '';
@@ -183,16 +196,17 @@
       if (act.value === 'on' && Number(bri.value) < 100) a.bri = Math.round(bri.value * 2.55);
       if (act.value === 'brightness') a.bri = Math.round(bri.value * 2.55);
       if (act.value === 'wledPreset') a.ps = Number(ps.value);
+      if (act.value === 'scene') { if (!scn.value) return toast('Save a scene first', true); a.sceneId = scn.value; }
       if (act.value === 'show') { if (!pre.value) return toast('Save a Big show preset first', true); a.presetId = pre.value; }
       if (act.value === 'playlist') { if (!pls.value) return toast('Make a playlist first', true); a.playlistId = pls.value; }
       const body = {
         name: name.value || 'Schedule', enabled: s.enabled !== false, start: start.value(), end: end.value(),
         days: days.filter(d => d.firstChild.checked).map(d => Number(d.firstChild.value)),
-        targets: all.checked ? { all: true } : { groups: [...pickers.querySelectorAll('[data-g]:checked')].map(x => x.dataset.g), devices: [...pickers.querySelectorAll('[data-d]:checked')].map(x => x.dataset.d) },
+        targets: act.value === 'scene' && own.checked ? { scene: true } : all.checked ? { all: true } : { groups: [...pickers.querySelectorAll('[data-g]:checked')].map(x => x.dataset.g), devices: [...pickers.querySelectorAll('[data-d]:checked')].map(x => x.dataset.d) },
         action: a,
       };
       if (!body.days.length) return toast('Pick at least one day', true);
-      if (!body.targets.all && !body.targets.groups.length && !body.targets.devices.length) return toast('Pick which lights', true);
+      if (!body.targets.all && !body.targets.scene && !body.targets.groups.length && !body.targets.devices.length) return toast('Pick which lights', true);
       try {
         const saved = isNew ? await api('schedules', 'POST', body) : await api('schedules/' + s.id, 'PUT', body);
         toast(saved.next?.start ? `Saved. Next run ${fmtTime(saved.next.start, SC.status.tz)}` : 'Saved');
@@ -206,7 +220,9 @@
   async function loadSun() { try { SC.sun = await api('schedules/sun?days=1'); } catch { SC.sun = null; } }
   async function load() {
     try {
-      [SC.status, SC.lib] = await Promise.all([api('schedules'), api('studio')]);
+      let sn;
+      [SC.status, SC.lib, sn] = await Promise.all([api('schedules'), api('studio'), api('scenes')]);
+      SC.scenes = sn.scenes;
       await loadSun();
       render();
     } catch (e) { toast(e.message, true); }

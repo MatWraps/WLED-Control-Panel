@@ -2,6 +2,7 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
+!include Sections.nsh
 
 !define APPNAME "WLED Panel"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WLEDPanel"
@@ -95,6 +96,21 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Put a WLED Panel icon on the desktop."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecStartup} "Start the panel in the background when you sign in to Windows, so schedules and sunrise/sunset timers keep working. It does not open a browser window."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+;  In-app updates run this installer silently (/S). Then keep the choices made at the first install:
+; no desktop icon or sign-in start comes back if it was left out or removed.
+Function .onInit
+  ${If} ${Silent}
+  ${AndIf} ${FileExists} "$INSTDIR\node.exe"
+    SetShellVarContext all
+    ${IfNot} ${FileExists} "$DESKTOP\${APPNAME}.lnk"
+      !insertmacro UnselectSection ${SecDesktop}
+    ${EndIf}
+    ${IfNot} ${FileExists} "$SMSTARTUP\${APPNAME}.lnk"
+      !insertmacro UnselectSection ${SecStartup}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec '"$INSTDIR\node.exe" "$INSTDIR\app\packaging\launcher.js" --stop'

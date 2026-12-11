@@ -11,7 +11,8 @@
   const SECTIONS = [
     ['Light it up', [
       ['home', '🏠', 'Home', 'On/off, brightness, colors'],
-      ['themes', '🎨', 'Themes', 'One-tap holiday and team looks'],
+      ['scenes', '✨', 'Scenes', 'Your saved looks, one tap'],
+      ['themes', '🎨', 'Themes', 'Holiday and team ideas to try'],
       ['music', '♫', 'Music', 'Lights react to sound'],
     ]],
     ['Design', [
@@ -26,22 +27,26 @@
       ['ha', '🔗', 'Home Assistant', 'Automations and voice'],
     ]],
     ['Setup & care', [
+      ['setup', '🧭', 'Setup guide', 'Find, name and place lights'],
       ['scan', '📡', 'Find controllers', 'Scan the network for WLED'],
       ['perf', '📈', 'Health', 'WiFi, memory and power'],
       ['backup', '🛟', 'Backups', 'Save and roll back settings'],
       ['remote', '🔒', 'Remote access', 'Use it away from home'],
+      ['updates', '⬆', 'Updates', 'Get the newest version of the panel'],
     ]],
   ];
   const TITLES = Object.fromEntries(SECTIONS.flatMap(([, items]) => items.map(([k, , t]) => [k, t])));
-  const BOTTOM = ['home', 'themes', 'house', 'sched'];
+  const BOTTOM = ['home', 'scenes', 'themes', 'sched'];
 
   const layoutOpen = () => visible($('#layoutView'));
   const toolsOpen = () => visible($('#schedView'));
   const sheetOpen = () => visible($('#sheet'));
+  const scenesOpen = () => visible($('#scenesView'));
 
   async function closeOverlays({ keepLayout = false } = {}) {
     if (sheetOpen()) click('#sheetClose');
     if (toolsOpen()) click('#schedClose');
+    if (scenesOpen()) window.PanelScenes?.close();
     if (!keepLayout && layoutOpen()) click('#layoutClose');
     document.querySelectorAll('dialog[open]').forEach(d => { if (d.id !== 'helpDlg') d.close?.(); });
   }
@@ -61,6 +66,8 @@
 
   const ACTIONS = {
     home: () => closeOverlays(),
+    scenes: async () => { await closeOverlays(); window.PanelScenes?.open(); },
+    setup: async () => { await closeOverlays(); window.PanelSetup?.open(); },
     themes: async () => { await closeOverlays(); click('#btnThemes'); },
     music: async () => { await closeOverlays(); click('#btnPcAudio'); },
     house: async () => {
@@ -78,9 +85,11 @@
     remote: () => openTools('remote'),
     ha: () => openTools('ha'),
     scan: async () => { await closeOverlays(); click('#btnScan'); },
+    updates: async () => { await closeOverlays(); window.PanelUpdates?.open(); },
   };
 
   function current() {
+    if (scenesOpen()) return 'scenes';
     if (sheetOpen() && !$('#tab-matrix')?.classList.contains('hidden')) return 'matrix';
     if (toolsOpen()) return $('#toolsTabs button.active')?.dataset.v || 'sched';
     if (layoutOpen()) {
