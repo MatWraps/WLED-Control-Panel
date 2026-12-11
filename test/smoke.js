@@ -350,6 +350,7 @@ const call = async (p, method = 'GET', body) => {
 
   // v0.6: performance
   fakes.forEach(f => { f.dev.realtime = null; }); // let any earlier stream time out (realtime hides frame rate)
+  Object.assign(fakes[1].dev.state, { on: true, bri: 128 }); fakes[1].dev.state.seg.forEach(g => { g.on = true; g.frz = false; g.fx = 9; }); // animating (Rainbow)
   const perfSt = (await call('performance?refresh=1')).body;
   const tree = perfSt.devices.find(d => d.id === ids[1]);
   assert.strictEqual(tree.level, 'crit', JSON.stringify(tree.warnings));
@@ -357,6 +358,30 @@ const call = async (p, method = 'GET', body) => {
   assert.strictEqual(perfSt.devices[0].level, 'crit', 'worst first');
   assert.strictEqual(perfSt.devices.find(d => d.id === ids[0]).level, 'ok');
   assert.ok(tree.last.heap > 0 && tree.targetFps === 42);
+  assert.strictEqual(tree.fpsMode, 'animating');
+  // A light that is off draws no frames (fps 0): not a frame-rate problem
+  const perfOf = async id => (await call('performance?refresh=1')).body.devices.find(d => d.id === id);
+  fakes[1].dev.state.on = false;
+  let pt = await perfOf(ids[1]);
+  assert.strictEqual(pt.last.fps, 0); assert.strictEqual(pt.last.on, false); assert.strictEqual(pt.fpsMode, 'off');
+  assert.ok(!pt.warnings.some(w => /Frame rate/.test(w.text)), 'no frame-rate alert while off: ' + JSON.stringify(pt.warnings));
+  assert.strictEqual(pt.avgFps, null);
+  // Same at brightness 0
+  Object.assign(fakes[1].dev.state, { on: true, bri: 0 });
+  pt = await perfOf(ids[1]); assert.strictEqual(pt.fpsMode, 'off'); assert.ok(!pt.warnings.some(w => /Frame rate/.test(w.text)));
+  // Solid redraws only ~3 times a second: still, not a problem
+  fakes[1].dev.state.bri = 128; fakes[1].dev.state.seg.forEach(g => { g.fx = 0; });
+  pt = await perfOf(ids[1]); assert.strictEqual(pt.last.fps, 3); assert.strictEqual(pt.fpsMode, 'still');
+  assert.ok(!pt.warnings.some(w => /Frame rate/.test(w.text)), 'no frame-rate alert for Solid');
+  // Back to an animated effect: the real problem shows again, judged only on animating samples
+  fakes[1].dev.state.seg.forEach(g => { g.fx = 9; });
+  pt = await perfOf(ids[1]); assert.strictEqual(pt.fpsMode, 'animating');
+  assert.ok(pt.warnings.some(w => /Frame rate/.test(w.text)) && pt.avgFps > 10, 'off/still samples are left out of the average: ' + pt.avgFps);
+  // Older WLED without /json/si: falls back to /json/info + /json/state
+  fakes[1].dev.noSi = true; fakes[1].dev.state.on = false;
+  pt = await perfOf(ids[1]); assert.strictEqual(pt.fpsMode, 'off'); assert.ok(require('../lib/perf')._P.get(ids[1]).noSi);
+  fakes[1].dev.noSi = false; fakes[1].dev.state.on = true;
+  assert.strictEqual(require('../lib/perf').drawMode({ on: true, bri: 50, seg: [{ fx: 0 }, { fx: 9, frz: true }] }), 'still');
   // A restart shows up
   fakes[0].dev.bootAt = Date.now() - 7200e3; await call('performance?refresh=1');
   fakes[0].dev.bootAt = Date.now() - 5000;

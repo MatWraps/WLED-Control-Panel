@@ -599,7 +599,7 @@ Pick **Health** in the menu to see how every controller is doing. A red dot next
 
 ![Health](guide/perf.jpg)
 
-For each controller, it shows free memory, frame rate against its target, WiFi signal, power draw against WLED's power limiter, uptime and restarts, and storage, with one-hour charts. Problems are explained in plain language with a suggestion, for example that weak WiFi can make big shows and audio sync stutter.
+For each controller, it shows free memory, frame rate against its target, WiFi signal, power draw against WLED's power limiter, uptime and restarts, and storage, with one-hour charts. Problems are explained in plain language with a suggestion, for example that weak WiFi can make big shows and audio sync stutter. A light that is off shows **Off** for frame rate and one showing a solid color shows **Still**: WLED barely redraws then, so a low number there is normal and is not flagged.
 
 ---
 

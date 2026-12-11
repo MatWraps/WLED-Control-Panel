@@ -85,6 +85,8 @@
       offline ? null : el('div', { class: 'ptiles' },
         tile('Free memory', L.heap != null ? `${Math.round(L.heap / 1024)} KB` : '—', L.maxalloc != null ? `largest block ${Math.round(L.maxalloc / 1024)} KB${L.psram ? ` · PSRAM ${Math.round(L.psram / 1024)} KB` : ''}` : '',
           [bar(L.heap / heapTotal, wl(/memory/i)), spark(d.history.heap, { warnBelow: small ? 12000 : 24000, color: '#7cc4ff' })], wl(/memory/i)),
+        d.fpsMode === 'off' ? tile('Frame rate', 'Off', 'the light is off, so WLED draws no frames', spark(d.history.fps, { max: (d.targetFps || 42) * 1.15, color: '#9be38a' })) :
+        d.fpsMode === 'still' ? tile('Frame rate', 'Still', `showing a solid color: WLED only redraws when something changes (${Math.round(L.fps ?? 0)} FPS is normal)`, spark(d.history.fps, { max: (d.targetFps || 42) * 1.15, color: '#9be38a' })) :
         tile('Frame rate', L.fps != null ? `${Math.round(d.avgFps ?? L.fps)} / ${d.targetFps || 42} FPS` : '—', L.live ? 'streaming from the panel or another source' : `${L.leds} LEDs`,
           [bar((d.avgFps ?? L.fps) / (d.targetFps || 42), wl(/Frame rate/)), spark(d.history.fps, { max: (d.targetFps || 42) * 1.15, warnBelow: (d.targetFps || 42) * 0.7, color: '#9be38a' })], wl(/Frame rate/)),
         tile('WiFi', L.signal != null ? `${L.signal}%` : '—', L.rssi != null ? `${L.rssi} dBm · channel ${L.channel ?? '?'}` : '',
