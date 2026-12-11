@@ -466,12 +466,13 @@ $('#fxIntensity').addEventListener('input', e => send(segPatch({ ix: Number(e.ta
 // ---------- Themes (holiday & event palettes) ----------
 async function renderScenes() {
   // Category tiles that pop up their themes; a look applies to this controller/group (selected segment or all).
+  window.PanelThemes.setTargets(S.cur.type === 'device' ? { devices: [S.cur.id] } : { groups: [S.cur.id] });
   if (S.themesRendered === S.cur) return;
   S.themesRendered = S.cur;
   await window.PanelThemes.render($('#themeBox'), (t, look) => {
     send(segPatch(window.PanelThemes.segFor(t, look)));
     toast(`${t.name}: ${look.name}`);
-  });
+  }, { targets: S.cur.type === 'device' ? { devices: [S.cur.id] } : { groups: [S.cur.id] } });
 }
 
 // ---------- Segments (device only) ----------
@@ -1220,7 +1221,7 @@ $('#selGroup').addEventListener('click', async () => {
 
 // ---------- Hooks for the layout view ----------
 window.PanelApp = {
-  S, Live, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
+  S, Live, loadAll, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
   selectSegment(segId) { if (!S.cur) return; S.cur.seg = segId; renderSheetState(); },
 };
 $('#btnLayout').addEventListener('click', () => window.PanelLayout.open());

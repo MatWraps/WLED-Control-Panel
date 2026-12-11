@@ -768,6 +768,115 @@ const call = async (p, method = 'GET', body) => {
     mxFake.server.close(); mxFake.dev.udp.close();
   }
 
+  // v2.6: Scenes. Old Big show presets, playlists and preset schedules become scenes; scenes turn on from anywhere.
+  {
+    const scenesMod = require('../lib/scenes');
+    const legacyPr = (await call('studio/presets', 'POST', { name: 'Legacy wave', opts: { source: 'builtin', effect: 'palette-wave', speed: 1 } })).body;
+    const legacyPl = (await call('studio/playlists', 'POST', { name: 'Legacy list', entries: [{ presetId: legacyPr.id, dur: 5 }] })).body;
+    const legacySc = (await call('schedules', 'POST', { name: 'Old show', start: { type: 'time', time: '03:10' }, targets: { devices: [ids[0]] }, action: { type: 'show', presetId: legacyPr.id } })).body;
+    const legacyPs = (await call('schedules', 'POST', { name: 'Old preset', start: { type: 'time', time: '03:20' }, targets: { all: true }, action: { type: 'wledPreset', ps: 4 } })).body;
+    let SN = (await call('scenes')).body;
+    const wave = SN.scenes.find(x => x.from === legacyPr.id);
+    assert.ok(wave && wave.look.kind === 'show' && wave.look.opts.effect === 'palette-wave', 'preset became a show scene');
+    assert.strictEqual(wave.runs.run, 'stream', 'old presets without a mode keep streaming');
+    const list = SN.scenes.find(x => x.from === legacyPl.id);
+    assert.deepStrictEqual(list.look.steps, [{ sceneId: wave.id, dur: 5 }], 'playlist points at the migrated scene');
+    let schs = (await call('schedules')).body.schedules;
+    assert.deepStrictEqual(schs.find(x => x.id === legacySc.id).action, { type: 'scene', sceneId: wave.id });
+    assert.deepStrictEqual(schs.find(x => x.id === legacySc.id).targets, { devices: [ids[0]], groups: [] }, 'migrated schedule keeps its own lights');
+    const psScene = SN.scenes.find(x => x.id === schs.find(y => y.id === legacyPs.id).action.sceneId);
+    assert.strictEqual(psScene.look.ps, 4);
+    const before = SN.scenes.length;
+    scenesMod.migrate(); scenesMod.migrate();
+    assert.strictEqual((await call('scenes')).body.scenes.length, before, 'moving over runs once');
+    await call('schedules/' + legacySc.id, 'DELETE'); await call('schedules/' + legacyPs.id, 'DELETE');
+
+    // A look (theme colors + WLED effect) on a group
+    const grpY = (await call('groups')).body[0];
+    const look = (await call('scenes', 'POST', { name: 'Candy cane', icon: '🎄', targets: { groups: [grpY.id] }, bri: 150, look: { kind: 'look', seg: { col: [[255, 0, 0], [255, 255, 255], [0, 0, 0]], fxName: ['Nope', 'Chase 3'], palName: 'Colors Only', sx: 60, ix: 40 } } })).body;
+    assert.strictEqual(look.runs.run, 'native');
+    let r = (await call(`scenes/${look.id}/activate`, 'POST', {})).body;
+    assert.strictEqual(r.failed, 0);
+    for (const id of grpY.members) {
+      const f = fakes[ids.indexOf(id)];
+      assert.ok(f.dev.state.seg.every(sg => sg.fx === sim.EFFECTS.indexOf('Chase 3') && sg.sx === 60), 'look reached every segment');
+      assert.strictEqual(f.dev.state.bri, 150);
+    }
+    assert.strictEqual((await call('scenes')).body.active.id, look.id);
+
+    // "What's on now": capture, change, put back
+    await call(`devices/${ids[1]}/state`, 'POST', { on: true, bri: 33, seg: { fxName: 'Twinklefox', col: [[0, 0, 255]] } });
+    const snap = (await call('scenes/capture', 'POST', { targets: { devices: [ids[1]] }, name: 'Blue twinkle', save: true })).body;
+    assert.strictEqual(snap.look.kind, 'snapshot');
+    assert.deepStrictEqual(snap.targets.devices, [ids[1]]);
+    await call(`devices/${ids[1]}/state`, 'POST', { bri: 200, seg: { fxName: 'Solid', col: [[9, 9, 9]] } });
+    await call(`scenes/${snap.id}/activate`, 'POST', {});
+    assert.strictEqual(fakes[1].dev.state.bri, 33);
+    assert.strictEqual(fakes[1].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Twinklefox'));
+    assert.deepStrictEqual(fakes[1].dev.state.seg[0].col[0].slice(0, 3), [0, 0, 255]);
+
+    // A whole-house show set to auto runs on the controllers when it can; a look takes the lights back
+    const house = (await call('scenes', 'POST', { name: 'Wave', look: { kind: 'show', opts: { source: 'builtin', effect: 'palette-wave', palette: [[255, 0, 0], [0, 255, 0]], speed: 1, mode: 'auto' } } })).body;
+    assert.strictEqual(house.runs.run, 'native');
+    const snd = (await call('scenes', 'POST', { name: 'Beat', look: { kind: 'show', opts: { source: 'builtin', effect: 'snd-ripple', mode: 'auto' } } })).body;
+    assert.strictEqual(snd.runs.run, 'stream'); assert.ok(snd.runs.why, 'says why it streams');
+    r = (await call(`scenes/${house.id}/activate`, 'POST', {})).body;
+    assert.strictEqual(r.run, 'native', JSON.stringify(r));
+    assert.ok((await call('show')).body.running);
+    await call(`scenes/${look.id}/activate`, 'POST', {});
+    assert.ok(!(await call('show')).body.running, 'a look stops the Big show');
+
+    // Playlist of scenes: steps, skip, stop; a Big show started by hand stops it
+    const plS = (await call('scenes', 'POST', { name: 'Evening', look: { kind: 'playlist', steps: [{ sceneId: look.id, dur: 30 }, { sceneId: snap.id, dur: 30 }], loop: true } })).body;
+    assert.strictEqual(plS.runs.run, 'native');
+    await call(`scenes/${plS.id}/activate`, 'POST', {});
+    SN = (await call('scenes')).body;
+    assert.strictEqual(SN.playlist.current.name, 'Candy cane');
+    assert.strictEqual(SN.active.id, plS.id, 'the playlist is the active scene');
+    SN = (await call('scenes/skip', 'POST', {})).body;
+    assert.strictEqual(SN.playlist.current.name, 'Blue twinkle');
+    await call('show/start', 'POST', { source: 'builtin', effect: 'palette-wave', mode: 'native' });
+    assert.strictEqual((await call('scenes')).body.playlist, null, 'starting a Big show by hand stops a scene playlist');
+    await call('show/stop', 'POST', {});
+    // A playlist can't contain itself; deleting a scene drops it from playlists
+    const plS2 = (await call(`scenes/${plS.id}`, 'PUT', { ...plS, look: { ...plS.look, steps: [...plS.look.steps, { sceneId: plS.id, dur: 5 }] } })).body;
+    assert.strictEqual(plS2.look.steps.length, 2);
+    await call(`scenes/${snap.id}`, 'DELETE');
+    assert.strictEqual((await call(`scenes/${plS.id}`)).body.look.steps.length, 1);
+
+    // Schedules turn scenes on (with the scene's own lights) and off at the end time
+    const scS = (await call('schedules', 'POST', { name: 'Candy at 3', start: { type: 'time', time: '03:30' }, end: { type: 'time', time: '03:40' }, targets: { scene: true }, action: { type: 'scene', sceneId: look.id } })).body;
+    assert.deepStrictEqual(scS.targets, { scene: true });
+    await call(`devices/${ids[0]}/state`, 'POST', { on: false });
+    let run = (await call(`schedules/${scS.id}/run`, 'POST', {})).body;
+    assert.ok(run.ok, JSON.stringify(run)); assert.strictEqual(run.devices, grpY.members.length);
+    assert.strictEqual(fakes[0].dev.state.on, true);
+    run = (await call(`schedules/${scS.id}/run`, 'POST', { which: 'end' })).body;
+    assert.ok(run.ok); assert.strictEqual(fakes[0].dev.state.on, false);
+    // ...or with lights the schedule picks
+    const scS2 = (await call('schedules', 'POST', { name: 'Candy on one', start: { type: 'time', time: '03:50' }, targets: { devices: [ids[1]] }, action: { type: 'scene', sceneId: look.id } })).body;
+    assert.strictEqual((await call(`schedules/${scS2.id}/run`, 'POST', {})).body.devices, 1);
+    await call('schedules/' + scS.id, 'DELETE'); await call('schedules/' + scS2.id, 'DELETE');
+
+    // Off scene, sharing, first-run guide
+    const off = (await call('scenes', 'POST', { name: 'All off', look: { kind: 'off' } })).body;
+    await call(`scenes/${off.id}/activate`, 'POST', {});
+    assert.ok(fakes.slice(0, 3).every(f => f.dev.state.on === false));
+    const shared = (await call('studio/export', 'POST', { scenes: [plS.id] })).body;
+    assert.deepStrictEqual(shared.scenes.map(x => x.name).sort(), ['Candy cane', 'Evening']);
+    assert.ok(!('targets' in shared.scenes[0]), 'which lights stays at home');
+    const n0 = (await call('scenes')).body.scenes.length;
+    const back = (await call('studio/import', 'POST', shared)).body;
+    assert.strictEqual(back.scenes.length, 2);
+    const newPl = back.scenes.find(x => x.look.kind === 'playlist');
+    assert.ok(back.scenes.some(x => x.id === newPl.look.steps[0].sceneId), 'imported playlist points at the imported scene');
+    assert.strictEqual((await call('scenes')).body.scenes.length, n0 + 2);
+    assert.strictEqual((await call('scenes/nope/activate', 'POST', {})).status, 404);
+    assert.strictEqual((await call('setup')).body.done, false, 'a fresh panel offers the first-run guide');
+    assert.strictEqual((await call('setup', 'PUT', { done: true })).body.done, true);
+    assert.strictEqual((await call('setup')).body.done, true);
+  }
+
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');
   assert.strictEqual((await call('groups')).body[0].members.length, 2);

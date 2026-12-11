@@ -753,6 +753,45 @@ label.giveway input { margin-top: 3px; flex: none; }
 .fx-text .search { flex: 1; min-width: 180px; }
 .so-dirs { flex-wrap: wrap; margin: 4px 0; }
 
+/* ---------- Scenes (scenes.js) ---------- */
+.scene-row { align-items: center; }
+.scene-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--field-border); background: var(--field); color: var(--text);
+  border-radius: 99px; padding: 5px 12px 5px 5px; font-size: 13px; cursor: pointer; }
+.scene-chip i { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: 0 0 10px rgba(0,0,0,.25); }
+.scene-chip b { font-weight: 650; }
+.scene-chip:hover { border-color: var(--accent); }
+.scene-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--field)); }
+.scene-chip.on b::after { content: " ●"; color: var(--ok); }
+.scene-chip.stop { padding-left: 12px; }
+.sn-grid { margin-top: 12px; }
+.sn-card.on { outline: 2px solid var(--accent); }
+.sn-card .when { margin-bottom: 6px; }
+.sn-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.sn-card .fx button.sn-go { background: var(--accent); color: #fff; border-color: transparent; }
+.sn-star { background: none; border: 0; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 2px; }
+.sn-star.fav, .sn-star:hover { color: #ffc940; }
+.sn-kinds { flex-wrap: wrap; }
+.sn-kinds button { flex: 1 1 30%; white-space: nowrap; }
+.sn-playing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#sheetSaveScene { margin-right: 8px; white-space: nowrap; }
+@media (max-width: 600px) { #sheetSaveScene { font-size: 0; padding: 6px 9px; } #sheetSaveScene::before { content: "☆"; font-size: 16px; } }
+
+/* ---------- First-run setup guide (setup.js) ---------- */
+.su-dlg { width: min(680px, 94vw); }
+.su-steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+.su-steps span { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--field); color: var(--muted); }
+.su-steps span.on { background: var(--accent); color: #fff; }
+.su-steps span.done { color: var(--ok); }
+.su-body h3 { margin: 4px 0 8px; }
+.su-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; max-height: 40vh; overflow-y: auto; }
+.su-dev { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--field); }
+.su-dev input { flex: 1; min-width: 120px; }
+.su-dev small { color: var(--muted); }
+.su-busy { padding: 14px; border-radius: 12px; background: var(--field); }
+.su-tiles { margin: 10px 0; }
+.su-foot { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+.sn-title { margin: 0; font-size: 22px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.sn-name { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 /* ---------- In-app updates (updates.js) ---------- */
 .upd-bar-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .upd-bar-top span { flex: 1; min-width: 180px; }

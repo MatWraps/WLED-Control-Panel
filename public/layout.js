@@ -1196,12 +1196,11 @@
       if (o.source === 'custom' && !o.customId) return window.PanelApp.toast('Pick one of your effects first', true);
       const fxName = o.source === 'builtin' ? $('#showFx').selectedOptions[0]?.text : o.source === 'custom' ? $('#showCustom').selectedOptions[0]?.text : 'Follow ' + ($('#showMaster').selectedOptions[0]?.text || 'master');
       const palName = o.source === 'builtin' ? $('#showPal').selectedOptions[0]?.text?.replace(/ \(in season\)/, '') : '';
-      const name = prompt('Name this preset', [fxName, palName].filter(Boolean).join(' · '));
-      if (!name) return;
       o.paletteId = $('#showPal').value;
-      const r = await fetch('api/studio/presets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, opts: o }) });
-      if (r.ok) { window.PanelApp.toast(`Saved preset "${name}". Find it under Create > Library.`); window.PanelStudio?.refreshLibrary(); }
-      else window.PanelApp.toast((await r.json()).error || 'Could not save', true);
+      // "Each controller" lets the panel decide (native whenever the effect allows); "Panel streams" stays streamed.
+      o.mode = SH.mode === 'stream' ? 'stream' : 'auto';
+      const pal = SH.themes?.[o.paletteId];
+      await window.PanelScenes.saveDraft({ name: [fxName, palName].filter(Boolean).join(' · '), icon: o.source === 'custom' ? '🖌' : '🏠', colors: pal?.hex || (o.palette || []).map(c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('')), targets: { all: true }, look: { kind: 'show', opts: o } });
     });
     $('#showMaster').addEventListener('change', () => SH.status?.running && start());
     const start = async () => {
