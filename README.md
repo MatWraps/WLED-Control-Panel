@@ -129,6 +129,7 @@ Then use **Add IP** with `127.0.0.1:8801`, `127.0.0.1:8802` and `127.0.0.1:8803`
 | `WLED_PANEL_USER` | `admin` | User name for that password |
 | `WLED_AUDIO_IFACE` | auto | Network address to send PC audio multicast from, if the computer has several networks |
 | `WLED_PANEL_AUTH_MODE` | `remote` | `remote` asks only visitors outside the home network, `always` asks everyone |
+| `MQTT_URL` | unset | MQTT broker for Home Assistant, like `mqtt://user:pass@192.168.1.10:1883` (`mqtts://` for TLS). Overrides the one set in the app |
 
 ## Using it away from home
 
@@ -150,6 +151,15 @@ Tailscale encrypts the connection end to end. With the [Home Assistant add-on](#
 3. Open **WLED** from the sidebar. It also answers at `http://<home-assistant-ip>:8790` on your home network.
 
 It needs Home Assistant OS or Supervised (Container and Core installs have no add-ons; use [Docker](#docker) there). Settings and backups live in the add-on and are part of Home Assistant backups. More in [ha-addon/DOCS.md](ha-addon/DOCS.md).
+
+### Scenes, lights and voice in Home Assistant
+
+The panel publishes itself to Home Assistant over MQTT discovery as a device called **WLED Panel**: a scene for each Big show preset and playlist, Scene and Theme pickers, a light for each group (themes as its effects), a switch per schedule, Stop show, and status sensors (Now playing, Driving, Controllers online, Giving way). Automations, dashboards and voice assistants can use them.
+
+- **Add-on:** automatic when the Mosquitto broker add-on is installed (`services: mqtt:want`, the login comes from the Supervisor).
+- **Desktop or Docker:** enter the broker on the panel's **Home Assistant** page, or set `MQTT_URL`.
+
+Topics live under `wledpanel/<id>/` with availability on `wledpanel/<id>/status`. The MQTT client is built in (`lib/mqtt.js`, no extra dependency). `node sim/fake-mqtt.js 1883` is a small broker that prints what the panel sends. New kinds of looks can be added with `hass.addSource(key, { label, list, run })` in `lib/hass.js`.
 
 ## Docker
 

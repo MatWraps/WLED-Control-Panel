@@ -1,6 +1,6 @@
 {
   "name": "wled-panel",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "All-in-one control panel for WLED controllers: discovery, colors, effects, segments, groups and holiday palettes.",
   "main": "server.js",
   "scripts": {

@@ -23,6 +23,7 @@
     ]],
     ['Automate', [
       ['sched', '⏰', 'Schedules', 'On at sunset, off at bedtime'],
+      ['ha', '🔗', 'Home Assistant', 'Automations and voice'],
     ]],
     ['Setup & care', [
       ['scan', '📡', 'Find controllers', 'Scan the network for WLED'],
@@ -75,6 +76,7 @@
     perf: () => openTools('perf'),
     backup: () => openTools('backup'),
     remote: () => openTools('remote'),
+    ha: () => openTools('ha'),
     scan: async () => { await closeOverlays(); click('#btnScan'); },
   };
 

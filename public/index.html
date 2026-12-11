@@ -330,7 +330,7 @@
   <div id="schedView" class="sched-view hidden">
     <div class="sched-inner">
       <div class="sched-head"><button id="schedClose" class="icon-btn" aria-label="Back">&#8592;</button>
-        <div class="seg-toggle tools-tabs" id="toolsTabs"><button data-v="sched" class="active">⏰ Schedules</button><button data-v="perf">📈 Performance</button><button data-v="backup">🛟 Backups</button><button data-v="remote">🔒 Remote access</button></div>
+        <div class="seg-toggle tools-tabs" id="toolsTabs"><button data-v="sched" class="active">⏰ Schedules</button><button data-v="perf">📈 Performance</button><button data-v="backup">🛟 Backups</button><button data-v="remote">🔒 Remote access</button><button data-v="ha">🔗 Home Assistant</button></div>
         <span class="grow"></span><span id="schedClock" class="hint"></span></div>
       <section id="tabSched">
         <div class="sched-title"><h2>Schedules</h2><span class="grow"></span><button id="schedNew" class="btn primary">+ New schedule</button></div>
@@ -354,6 +354,10 @@
       <section id="tabRemote" class="hidden">
         <div class="sched-title"><h2>Control it when you're away</h2></div>
         <div id="remoteBody"></div>
+      </section>
+      <section id="tabHa" class="hidden">
+        <div class="sched-title"><h2>Use your lights in Home Assistant</h2></div>
+        <div id="haBody"></div>
       </section>
     </div>
   </div>

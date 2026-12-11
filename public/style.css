@@ -752,3 +752,5 @@ label.giveway input { margin-top: 3px; flex: none; }
 .fx-text { border: 1px solid var(--field-border); border-radius: 14px; padding: 4px 12px 8px; margin: 8px 0; }
 .fx-text .search { flex: 1; min-width: 180px; }
 .so-dirs { flex-wrap: wrap; margin: 4px 0; }
+pre.code { margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 12px; overflow-x: auto; white-space: pre; }
+.hint.warn { color: #ffb347; }

@@ -144,6 +144,7 @@
     ]],
     ['Automate', [
       ['⏰', 'Schedules', 'On at sunset, off at bedtime, themes on holidays.', 'sched'],
+      ['🔗', 'Home Assistant', 'Start shows and themes from HA automations and voice.', 'ha'],
     ]],
     ['Setup and care', [
       ['📡', 'Scan / Add IP', 'Find controllers, or add one by address.', 'scan'],

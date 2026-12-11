@@ -27,3 +27,7 @@ options:
 schema:
   scan_subnets: str?
 backup: hot
+# Use Home Assistant's MQTT broker (the Mosquitto add-on) when there is one, so the panel's scenes, themes and
+# groups show up in Home Assistant as entities with no setup. The panel works without it too.
+services:
+  - mqtt:want
