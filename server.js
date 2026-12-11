@@ -89,6 +89,7 @@ async function runScan(opts = {}) {
     const devices = await discover({ subnets: opts.subnets || envSubnets, skipSweep: opts.skipSweep });
     devices.forEach(d => store.upsertDevice(d));
     scanState.found = devices.length;
+    try { scanState.presets = await scenes.syncWled(); } catch { /* best effort */ } // presets saved in the WLED app become scenes
   } catch (e) {
     scanState.error = e.message;
   } finally {
@@ -203,7 +204,9 @@ async function api(req, res, parts) {
       if (!ip) return send(res, 400, { error: 'ip required' });
       const info = await wled.probe(ip, 3000);
       if (!info) return send(res, 404, { error: `No WLED device answered at ${ip}` });
-      return send(res, 200, store.upsertDevice(await wled.describe(ip, info, 'manual')));
+      const added = store.upsertDevice(await wled.describe(ip, info, 'manual'));
+      scenes.syncWled({ deviceIds: [added.id] }).catch(() => {}); // its WLED presets become scenes
+      return send(res, 200, added);
     }
     const dev = id && store.getDevice(id);
     if (!dev) return send(res, 404, { error: 'device not found' });
@@ -318,6 +321,7 @@ async function api(req, res, parts) {
         const draft = await scenes.capture(b);
         return send(res, 200, b.save ? scenes.save({ ...draft, ...(b.name ? { name: b.name } : {}), icon: b.icon }) : draft);
       }
+      if (id === 'sync-wled' && method === 'POST') return send(res, 200, { ...(await scenes.syncWled()), ...scenes.all() });
       if (id === 'order' && method === 'PUT') return send(res, 200, scenes.reorder((await readBody(req)).ids || []));
       if (id === 'skip' && method === 'POST') return send(res, 200, await scenes.skip());
       if (id === 'stop' && method === 'POST') { scenes.interrupted(); return send(res, 200, scenes.all()); }
@@ -660,6 +664,8 @@ function start(onListening) {
     console.log(`Config: ${store.FILE}`);
     scheduler.start({ applyToDevices, show, studio });
     perf.start();
+    scenes.startWledSync(); // re-read presets saved on the controllers every 30 minutes
+    if (process.env.WLED_PANEL_NO_SCAN === '1') scenes.syncWled().catch(() => {});
     backup.startDaily();
     updater.start();
     musicAssistant.init({ show, mapper, beforeChange: ids => autoBackup(ids, 'before-audio', 'Before switching to Music Assistant audio') });

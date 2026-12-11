@@ -62,7 +62,7 @@
   function lookText(s) {
     const L = s.look;
     if (L.kind === 'playlist') return `${L.steps.length} scene${L.steps.length === 1 ? '' : 's'}, ${Math.round(L.steps.reduce((a, x) => a + x.dur, 0) / 6) / 10} min${L.loop ? ', loops' : ''}${L.shuffle ? ', shuffled' : ''}`;
-    if (L.kind === 'wledPreset') return `WLED preset ${L.ps}`;
+    if (L.kind === 'wledPreset') return s.wled ? (s.wled.edited ? 'From the WLED app (changed here)' : 'Saved in the WLED app') + (L.psBy ? '' : ` as preset ${L.ps}`) : `WLED preset ${L.ps}`;
     if (L.kind === 'snapshot') return `${Object.keys(L.states).length} controller${Object.keys(L.states).length === 1 ? '' : 's'} as saved`;
     if (L.kind === 'show') { const o = L.opts || {}; return o.source === 'custom' ? 'Your Create effect' : o.source === 'master' ? 'Follows a master controller' : (SN.showFx?.[o.effect] || 'Big show'); }
     if (L.kind === 'look') return [].concat(L.seg?.fxName || [])[0] || 'Colors';
@@ -131,14 +131,29 @@
       P ? el('div', { class: 'card sched-card sn-playing' }, el('b', {}, `🔁 ${P.name}`), el('span', {}, ` · now: ${P.current?.name || '…'} · ${P.remaining}s left${P.error ? ' · ' + P.error : ''}`), el('span', { class: 'grow' }),
         el('button', { class: 'btn ghost xs', onclick: async () => { Object.assign(SN, await api('scenes/skip', 'POST', {})); renderPage(); } }, 'Next ⏭'),
         el('button', { class: 'btn ghost xs', onclick: stopPlaylist }, '■ Stop')) : null,
-      SN.scenes.length ? el('div', { class: 'scenes sn-grid' }, SN.scenes.map(card))
+      mine().length ? el('div', { class: 'scenes sn-grid' }, mine().map(card))
         : el('div', { class: 'card sched-card' }, el('h3', {}, 'No scenes yet'),
           el('p', { class: 'hint' }, 'Three easy ways to make one:'),
           el('ol', { class: 'steps' },
             el('li', {}, 'Set your lights up the way you like (on Home, or in a controller\'s Color and Effects tabs) and press ', el('b', {}, '☆ Save what\'s on'), '.'),
             el('li', {}, 'Open ', el('b', {}, '🎨 Themes'), ', tap a look to try it and press ', el('b', {}, '☆'), ' on the theme.'),
             el('li', {}, 'In ', el('b', {}, 'Big show'), ', press ', el('b', {}, '☆ Save as scene'), '.'))),
+      el('div', { class: 'sched-title sn-wled-head' }, el('h3', {}, '💾 From your controllers'), el('span', { class: 'grow' }),
+        el('button', { class: 'btn ghost xs', title: 'Read the presets saved on every controller again', onclick: syncWled }, '↻ Check controllers')),
+      el('p', { class: 'hint' }, 'Presets and playlists you saved in the WLED app, read from each controller when the panel finds it (and every 30 minutes). A preset with the same name on several controllers is one scene for all of them. Star one to put it on Home; delete one you don\'t want and it stays gone.'),
+      fromWled().length ? el('div', { class: 'scenes sn-grid' }, fromWled().map(card)) : el('p', { class: 'hint' }, 'None found yet. Presets saved on a controller in the WLED app show up here.'),
     ].filter(Boolean));
+  }
+
+  const mine = () => SN.scenes.filter(x => !x.wled);
+  const fromWled = () => SN.scenes.filter(x => x.wled);
+  async function syncWled() {
+    try {
+      const r = await api('scenes/sync-wled', 'POST', {});
+      Object.assign(SN, { scenes: r.scenes, active: r.active, playlist: r.playlist });
+      toast(r.added || r.updated || r.removed ? `Checked ${r.controllers} controller(s): ${r.added} new, ${r.updated} changed, ${r.removed} removed` : `Checked ${r.controllers} controller(s): nothing new`);
+      renderPage(); renderHome();
+    } catch (e) { toast(e.message, true); }
   }
 
   // ---------- saving: a name, a star, done ----------
@@ -250,7 +265,10 @@
 
     // WLED preset
     const ps = el('input', { type: 'number', class: 'num', min: 1, max: 250, value: s.look.ps || 1 });
-    const psBox = el('div', { class: 'lrow' }, el('span', {}, 'Preset number (as saved on each controller)'), ps);
+    const psBy = s.look.psBy;
+    const psBox = el('div', {}, psBy
+      ? el('p', { class: 'hint' }, 'Each controller runs its own copy: ' + Object.entries(psBy).map(([id, n]) => `${S.devices.find(d => d.id === id)?.name || 'a removed controller'} preset ${n}`).join(', ') + '.')
+      : el('div', { class: 'lrow' }, el('span', {}, 'Preset number (as saved on each controller)'), ps));
 
     // Playlist
     const steps = (s.look.steps || []).map(x => ({ ...x }));
@@ -314,7 +332,7 @@
         look = { kind, themeId: s.look.themeId, lookId: fx.value === '__keep' ? undefined : fx.value, seg: { col: colors.map(hexToRgb), fxName: L.fx, palName: L.pal || 'Colors Only', sx: Number(sx.value), ix: Number(ix.value) } };
       } else if (kind === 'show') look = { kind, opts: showOpts() };
       else if (kind === 'snapshot') { if (!Object.keys(s.look.states || {}).length) return toast('Press "Save what\'s on now" first', true); look = { kind, states: s.look.states }; }
-      else if (kind === 'wledPreset') look = { kind, ps: Number(ps.value) };
+      else if (kind === 'wledPreset') look = psBy ? { kind, ps: s.look.ps, psBy } : { kind, ps: Number(ps.value) };
       else if (kind === 'playlist') { if (!steps.length) return toast('Add at least one scene to the playlist', true); look = { kind, steps, loop: loop.checked, shuffle: shuffle.checked }; }
       else look = { kind };
       const targets = readTargets();

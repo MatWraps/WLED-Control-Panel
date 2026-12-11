@@ -1,6 +1,6 @@
 # WLED Control Panel user guide
 
-**Version 2.7** · One control panel for every WLED controller in your home.
+**Version 2.8** · One control panel for every WLED controller in your home.
 
 ![WLED Control Panel](promo/feature-1-overview.jpg)
 
@@ -222,6 +222,18 @@ Each scene also has **Which lights** (everything, or chosen groups and controlle
 **Native or streamed is decided for you.** Every scene card says how it will run: **⚡ On the controllers** (light on WiFi, and it keeps going if the panel's computer is off) or **📡 Streamed** (the panel draws every pixel, so its computer has to stay on). Colors & effect, What's on now and WLED presets always run on the controllers. A whole-house show runs on the controllers whenever its effect has a WLED version, and is streamed only when it has to be (your own Create animations, the ♪ sound effects, Follow a master). Hover over **📡 Streamed** to see why. To always stream a whole-house show, tick **Always stream it from the panel** in its editor.
 
 **Turning a scene off:** **⏻ Off** on its card turns off that scene's lights. A playlist that's playing shows at the top of the Scenes page with **Next ⏭** and **■ Stop**. Starting a Big show by hand stops a scene playlist.
+
+### Presets from the WLED app
+
+Already saved presets or playlists on your controllers with the WLED app? You don't have to make them again. Each time the panel finds a controller (the scan when it starts, **Find controllers**, or adding one by address), it reads the presets saved on it, and it checks again every 30 minutes. They show up under **💾 From your controllers** on the Scenes page.
+
+![Presets from your controllers](guide/scenes-wled.jpg)
+
+- A preset with the **same name on several controllers** becomes one scene for all of them, even if it has a different number on each. Its card lists which controllers have it.
+- Renamed, added or deleted a preset in the WLED app? The scene follows on the next check. Press **↻ Check controllers** to check right away.
+- Imported presets aren't starred, so Home stays tidy. Star the ones you use.
+- **Change** an imported scene (its name, lights or what it does) and it stops following the controller and becomes yours. **Delete** one you don't want and it won't come back.
+- They work in schedules like any other scene.
 
 **Coming from an older version?** Your Big show presets became scenes, your Create playlists became playlist scenes, and schedules that ran a preset, a playlist or a WLED preset now turn on the matching scene. They still do exactly what they did, with the same lights. Nothing needs redoing.
 
