@@ -1,5 +1,5 @@
 // Fake WLED controllers for trying the panel without hardware.
-// Usage: node sim/fake-wled.js [count=3] [startPort=8801]
+// Usage: node sim/fake-wled.js [count=3] [startPort=8801] [--matrix]
 // Then add them in the panel by IP: 127.0.0.1:8801, 127.0.0.1:8802, ...
 const http = require('http');
 const crypto = require('crypto');
@@ -20,17 +20,18 @@ const EFFECTS = ['Solid', 'Blink', 'Breathe', 'Wipe', 'Wipe Random', 'Random Col
   // Sound-reactive effects (AudioReactive usermod)
   'Gravcenter', 'Gravcentric', 'Gravimeter', 'Juggles', 'Matripix', 'Midnoise', 'Noisefire', 'Noisemeter', 'Pixelwave',
   'Plasmoid', 'Puddlepeak', 'Puddles', 'Ripple Peak', 'Waterfall', 'Freqmap', 'Freqmatrix', 'Freqpixels', 'Freqwave', 'GEQ',
-  'DJ Light', 'Rocktaves', 'Blurz'];
-// 2D effects (WLED 0.15+, shown on matrices) and the GIF player. Appended so the 1D effect numbers stay the same.
-const FX2D = ['Black Hole', 'DNA', 'DNA Spiral', 'Drift', 'Firenoise', 'Frizzles', 'Game Of Life', 'Hiphotic', 'Julia', 'Lissajous',
-  'Matrix', 'Metaballs', 'Noise2D', 'Plasma Ball', 'Polar Lights', 'Pulser', 'Sindots', 'Squared Swirl', 'Sun Radiation', 'Tartan',
-  'Waverly', 'Crazy Bees', 'Ghost Rider', 'Blobs', 'Scrolling Text', 'Drift Rose', 'Distortion Waves', 'Soap', 'Octopus', 'Waving Cell', 'Image'];
+  'DJ Light', 'Rocktaves', 'Blurz',
+  // A few 2D effects (need a matrix)
+  'Scrolling Text', 'Metaballs', 'Polar Lights', 'Matrix'];
 const FREQ_FX = new Set(['Waterfall', 'Freqmap', 'Freqmatrix', 'Freqpixels', 'Freqwave', 'GEQ', 'DJ Light', 'Rocktaves', 'Blurz', 'Noisefire']);
-const AUDIO_FX = new Set(EFFECTS.slice(EFFECTS.indexOf('Gravcenter')));
-EFFECTS.push(...FX2D);
-const IS2D = new Set(FX2D);
+const AUDIO_FX = new Set(EFFECTS.slice(EFFECTS.indexOf('Gravcenter'), EFFECTS.indexOf('Blurz') + 1));
+const FX_2D = new Set(EFFECTS.slice(EFFECTS.indexOf('Blurz') + 1));
 // Like real WLED, /json/fxdata holds only the part after '@' (sliders;colors;palette;flags;defaults).
-const FXDATA = EFFECTS.map(n => (AUDIO_FX.has(n) ? `!,!;!,!;!;1${FREQ_FX.has(n) ? 'f' : 'v'};si=0` : n === 'Image' ? '!,Blur,;;;12;sx=128,ix=0' : IS2D.has(n) ? '!,!;;!;2' : '!,!;!,!,!;!;1'));
+// More 2D effects (WLED 0.15+) and the GIF player, for the Matrix tab. Appended so earlier effect numbers stay the same.
+for (const n of ['Black Hole', 'DNA', 'DNA Spiral', 'Drift', 'Firenoise', 'Frizzles', 'Game Of Life', 'Hiphotic', 'Julia', 'Lissajous',
+  'Noise2D', 'Plasma Ball', 'Pulser', 'Sindots', 'Squared Swirl', 'Sun Radiation', 'Tartan', 'Waverly', 'Crazy Bees', 'Ghost Rider', 'Blobs',
+  'Drift Rose', 'Distortion Waves', 'Soap', 'Octopus', 'Waving Cell', 'Image']) if (!EFFECTS.includes(n)) { EFFECTS.push(n); FX_2D.add(n); }
+const FXDATA = EFFECTS.map(n => (AUDIO_FX.has(n) ? `!,!;!,!;!;1${FREQ_FX.has(n) ? 'f' : 'v'};si=0` : n === 'Image' ? '!,Blur,;;;12;sx=128,ix=0' : FX_2D.has(n) ? '!,!;!,!,!;!;2' : '!,!;!,!,!;!;1'));
 const GIF = require('../public/gif.js');
 const ALL = []; // every fake device, so receivers can tell whether a sender exists
 
@@ -45,7 +46,8 @@ const NAMES = ['Roofline', 'Mega Tree', 'Porch Arch', 'Window Frames', 'Bushes',
 const LEDS = [300, 600, 150, 200, 120, 250, 512];
 const MATRIX = { 6: { w: 32, h: 16 } }; // the 7th fake is a 32 x 16 matrix panel set up as 2D in WLED
 
-function makeDevice(i, port) {
+function makeDevice(i, port, opts = {}) {
+  if (opts.matrix) return makeMatrix(i, port);
   const count = LEDS[i % LEDS.length], mx = MATRIX[i];
   const seg = (id, start, stop) => ({ id, start, stop, len: stop - start, grp: 1, spc: 0, of: 0, on: true, frz: false, bri: 255,
     cct: 127, n: '', col: [[255, 160, 80], [0, 0, 0], [0, 0, 0]], fx: 0, sx: 128, ix: 128, c1: 128, c2: 128, c3: 16,
@@ -57,6 +59,22 @@ function makeDevice(i, port) {
     info: { ver: '0.15.0', vid: 2412100, leds: { count, pwr: 0, fps: 42, maxpwr: 5000, maxseg: 32, rgbw: false, cct: 0 },
       name: NAMES[i % NAMES.length], udpport: 21324, live: false, fxcount: EFFECTS.length, palcount: PALETTES.length,
       arch: i === 4 ? 'esp8266' : 'esp32', brand: 'WLED', product: 'FOSS', mac: `aabbcc00${(port % 256).toString(16).padStart(2, '0')}${i.toString(16).padStart(2, '0')}`,
+      ip: '127.0.0.1' },
+  };
+}
+
+// A 32x8 2D matrix (a window sign), started with --matrix. Its segment has the 2D fields real WLED sends.
+function makeMatrix(i, port) {
+  const w = 32, h = 8;
+  const seg = { id: 0, start: 0, stop: w, startY: 0, stopY: h, len: w, grp: 1, spc: 0, of: 0, on: true, frz: false, bri: 255,
+    cct: 127, n: 'Merry Christmas', col: [[255, 40, 40], [0, 0, 0], [0, 0, 0]], fx: EFFECTS.indexOf('Scrolling Text'), sx: 128, ix: 128,
+    c1: 0, c2: 128, c3: 16, o1: false, o2: false, o3: false, pal: 0, sel: true, rev: false, mi: false, rY: false, mY: false, tp: false, m12: 0, si: 0 };
+  return {
+    state: { on: true, bri: 128, transition: 7, ps: -1, pl: -1, nl: { on: false, dur: 60, mode: 1, tbri: 0 },
+      udpn: { send: false, recv: true, sgrp: 1, rgrp: 1 }, lor: 0, mainseg: 0, seg: [seg] },
+    info: { ver: '0.15.0', vid: 2412100, leds: { count: w * h, pwr: 0, fps: 42, maxpwr: 5000, maxseg: 32, rgbw: false, cct: 0, matrix: { w, h } },
+      name: 'Window Sign', udpport: 21324, live: false, fxcount: EFFECTS.length, palcount: PALETTES.length,
+      arch: 'esp32', brand: 'WLED', product: 'FOSS', mac: `aabbcc00${(port % 256).toString(16).padStart(2, '0')}${i.toString(16).padStart(2, '0')}`,
       ip: '127.0.0.1' },
   };
 }
@@ -85,6 +103,7 @@ function applyState(dev, patch) {
 function mergeSeg(seg, p) {
   for (const [k, v] of Object.entries(p)) {
     if (k === 'id') continue;
+    if (['startY', 'stopY', 'rY', 'mY', 'tp', 'm12'].includes(k) && seg.startY === undefined) continue; // 2D only, like WLED
     if (k === 'col') seg.col = v.map((c, i) => (Array.isArray(c) ? c : seg.col[i]));
     else if (k === 'on' && v === 't') seg.on = !seg.on;
     else seg[k] = v;
@@ -230,8 +249,8 @@ function handleUpgrade(dev, req, socket) {
   socket.on('error', () => clearInterval(timer));
 }
 
-function start(i, port) {
-  const dev = makeDevice(i, port);
+function start(i, port, opts = {}) {
+  const dev = makeDevice(i, port, opts);
   dev.info.ip = `127.0.0.1:${port}`;
   dev.ar = { enabled: true, mode: 0, port: 11988, mic: i === 0 };
   // LED outputs like real installs: SK6812 RGBW strip, 12V WS2811 bullet nodes on two pins, WS2812 strip, 12V pixels.
@@ -254,7 +273,8 @@ function start(i, port) {
   dev.targetFps = 42;
   dev.uploads = [];
   dev.files = {}; // GIFs on the fake's file system (name without the leading slash -> bytes)
-  if (MATRIX[i]) { dev.matrix = MATRIX[i]; dev.info.leds.matrix = MATRIX[i]; dev.info.name = NAMES[i]; dev.outputs = [out(0, n, 22, 16)]; }
+  if (MATRIX[i] && !opts.matrix) { dev.matrix = MATRIX[i]; dev.info.leds.matrix = MATRIX[i]; dev.info.name = NAMES[i]; dev.outputs = [out(0, n, 22, 16)]; }
+  if (opts.matrix) dev.matrix = dev.info.leds.matrix; // the --matrix window sign plays GIFs too
   dev.presets = { 0: {}, 1: { n: 'Warm white', on: true, bri: 200, seg: [{ id: 0, col: [[255, 180, 90]] }] }, 2: { n: 'Candy cane', on: true, bri: 255, seg: [{ id: 0, fx: 2 }] } };
   ALL.push(dev);
   const readBody = (req, cb) => {
@@ -368,9 +388,12 @@ function start(i, port) {
 }
 
 if (require.main === module) {
-  const count = Number(process.argv[2] || 3);
-  const startPort = Number(process.argv[3] || 8801);
+  const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
+  const count = Number(args[0] || 3);
+  const startPort = Number(args[1] || 8801);
   for (let i = 0; i < count; i++) start(i, startPort + i);
+  // --matrix adds one more fake: a 32x8 2D matrix sign, for trying the 2D segment options and Scrolling Text.
+  if (process.argv.includes('--matrix')) start(count, startPort + count, { matrix: true });
 }
 
 module.exports = { start, render, EFFECTS, PALETTES, AUDIO_FX };

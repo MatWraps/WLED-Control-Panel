@@ -193,7 +193,7 @@ At the top is a **live preview** that shows what the LEDs are doing right now, d
 | **Palettes** | Every color palette on the controller. |
 | **Themes** | Ready-made looks for this one controller (see [Themes](#themes)). |
 | **🖼 Matrix** | Only on a controller set up as a 2D matrix: pictures, GIFs, 2D effects and picture packs (see [Matrix panels](#matrix-panels-pictures-gifs-and-2d-effects)). |
-| **Segments** | Split the strip into parts that can each do their own thing. Rename a segment, change its LED range, add or delete one, or split the strip evenly. |
+| **Segments** | Split the strip into parts that can each do their own thing. Rename a segment, change its LED range, add or delete one, or split the strip evenly. Each segment also has **Options** such as grouping, spacing, reverse and mirror (see below). |
 | **Device** | IP address, WLED version, LED count, chip and WiFi signal. Rename or remove the controller, set its audio role, and correct how the preview draws each LED output if it guessed wrong. |
 
 ### Effects that suit your lights
@@ -209,7 +209,37 @@ The panel then shows a short list of effects that suit those lights, already tun
 
 ![Effects tab with the LED style picker](guide/fx.jpg)
 
-![Segments tab](guide/segs.jpg)
+### Segment options
+
+Every segment in the **Segments** tab has a folded **Options** section under its brightness slider. Click **Options** to open it. When something is changed from normal, the line shows it in color (for example *grouping 3 · reversed*), so you can see at a glance which segments are set up differently.
+
+![Segments tab with Options open](guide/segs.jpg)
+
+| Option | What it does |
+|---|---|
+| **Grouping** | Lights this many LEDs together as one pixel. With grouping 3, every step of an effect is 3 LEDs wide, which makes rainbows and chases easier to see on dense strips. |
+| **Spacing** | Leaves this many LEDs dark after each group. Spacing 1 lights every other LED. Together with grouping you can make patterns like "3 on, 2 off". |
+| **Offset** | Slides where the effect starts along the segment, in pixels. It wraps around the end. Handy to line up a pattern with a corner or a peak. |
+| **Reverse** | Runs the effect from the other end, for when the data wire starts on the "wrong" side. |
+| **Mirror** | Plays the effect on the first half and copies it, flipped, onto the second half. Great for arches and rooflines with a peak in the middle. |
+| **Freeze** | Pauses the effect on its current frame until you turn it off. |
+| **Reset options** | Puts all of these back to normal. |
+
+On a **2D matrix** (set up in WLED under Config > 2D Configuration) you also get the matrix settings: which **Rows** the segment covers, **Reverse Y** (flip top to bottom), **Mirror Y**, **Transpose** (swap rows and columns, so the picture turns on its side) and **1D effects**, which picks how a 1D effect like Chase fills the matrix: Pixels (follow the wiring), Bar, Arc or Corner. On a matrix, Reverse and Mirror are called Reverse X and Mirror X.
+
+**Good to know:** these options change effects that the controller runs itself (⚡ native), including a Big show set to Native. Streamed pictures (a streamed Big show, Create, Map lights, xLights or Falcon Player) are sent LED by LED and skip segment options, so they always land on the right LEDs. The house layout always uses the real LEDs too, so you don't need to change anything in **My house** after setting grouping or spacing. Some of the picks in **Effects that suit your lights** set grouping or spacing for you (for example "Every other bulb"); you can see and undo that here.
+
+### Scrolling text
+
+When a segment runs WLED's **Scrolling Text** effect (it needs a 2D matrix), a **Scrolling text** box appears in the **Effects** tab under Speed and Intensity:
+
+- **Message** is the text to show. WLED stores it as the segment's name. Leave it empty for the date and time, or use #TIME, #DATE or #HHMM for a clock.
+- **Direction** picks ← Right to left (WLED's normal), → Left to right, ↑ Bottom to top or ↓ Top to bottom. Up and down turn the picture on its side with the matrix settings above and turn each letter back upright, so the letters stay readable and scroll one under the other.
+- **Letters** turns each letter, in case they come out sideways or upside down on your matrix (older and newer WLED versions turn letters differently, and the panel picks the right settings for the controller's version).
+
+Speed sets how fast it scrolls, and Intensity moves the text up or down.
+
+![Scrolling text controls](guide/scrolltext.jpg)
 
 ---
 
@@ -618,6 +648,7 @@ Pick **Remote access** in the menu.
 | Lights stutter, freeze or drop out during a show | Too much is being streamed for your WiFi. Check the chip on Home: run Big show on **⚡ Each controller**, or use **⚡ Native** in Music. |
 | xLights or Falcon Player shows lag while the panel is running | Check the chip on Home says **🎬 Giving way** while the show plays (tap it, and make sure **Give way to other apps** is ticked). Stop any Big show or ♪ effect that streams to the same controllers, and run only one copy of the panel. |
 | My changes don't show on a controller | Its card probably says **📡 Streamed**. Open it and press **Stop the stream**, or stop the Big show. |
+| Grouping, spacing or reverse don't change what I see | They only change effects the controller runs itself. If the controller is being streamed (orange note at the top of its page), press **Stop the stream** first. |
 | Native effects on different props are out of step | Press **⟳ Re-sync** in Big show. Make sure all the controllers have the same effect, speed and segments. |
 | Music won't start | Open the panel at `http://localhost:8790` on the panel's computer itself. Browsers block sound capture from other addresses. |
 | Big show doesn't light something | Check it's placed in My house, ticked in the list, and its controller is online. |
@@ -625,7 +656,7 @@ Pick **Remote access** in the menu.
 | Schedules didn't run | The panel's computer must be on and awake. Check the time zone in Schedules. |
 | The Matrix tab is missing | The controller isn't set up as a 2D matrix. In WLED open **Config > 2D Configuration**, choose **2D Matrix**, enter the size and save, then open the controller again. |
 | A picture plays streamed instead of on the controller | Read the orange box: on-controller pictures need WLED 0.15 or newer on an ESP32, and room on the controller. Delete old GIFs under **On the controller**. |
-| A picture looks shifted, mirrored or scrambled | Check the start corner, serpentine and panel settings in WLED's **2D Configuration**. The panel sends pictures in WLED's grid order. |
+| A picture looks shifted, mirrored or scrambled | Check the start corner, serpentine and panel settings in WLED's **2D Configuration**. If only **📡 Streamed** pictures are scrambled, tick **Use LED map** ("Respect LED maps") under WLED's **Config > Sync Interfaces > Realtime**; it's on by default. |
 | Something went wrong after a change | **Backups > Restore** the last good backup. |
 
 ---
