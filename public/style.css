@@ -412,6 +412,21 @@ dialog.wide-dlg { width: min(560px, 94vw); max-height: 88vh; overflow-y: auto; }
 .badge.lvl-ok { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); border-color: transparent; }
 .badge.lvl-warn { background: color-mix(in srgb, #ffb347 22%, transparent); color: #ffb347; border-color: transparent; }
 .badge.lvl-crit { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--danger); border-color: transparent; }
+.fix-card { cursor: default; margin: 10px 0; border-left: 4px solid var(--muted); }
+.fix-card:hover { transform: none; }
+.fix-card.crit { border-left-color: var(--danger); }
+.fix-card.warn { border-left-color: #ffb347; }
+.fix-card.info { border-left-color: var(--accent, #4f8cff); }
+.fix-card .perf-head small { color: var(--muted); }
+.fix-card p { margin: 6px 0; font-size: 14px; }
+.fix-card ol { margin: 6px 0 4px 20px; padding: 0; font-size: 13px; }
+.fix-card ol li { margin: 3px 0; }
+.fix-card .fix-act { margin-top: 6px; }
+.fix-ok { text-align: center; padding: 22px; }
+.fix-ok b { font-size: 18px; display: block; margin-bottom: 4px; }
+.fix-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.fix-btns a.btn { text-decoration: none; color: var(--text); }
+.fix-preview textarea { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; background: var(--field); color: var(--text); border: 1px solid var(--field-border); border-radius: 8px; padding: 8px; }
 .perf-warn { list-style: none; padding: 0; margin: 10px 0; font-size: 13px; }
 .perf-warn li { padding: 7px 10px; border-radius: 10px; margin: 4px 0; background: var(--field); border-left: 3px solid var(--muted); }
 .perf-warn li.crit { border-left-color: var(--danger); }

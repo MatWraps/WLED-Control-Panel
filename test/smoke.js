@@ -383,6 +383,59 @@ const call = async (p, method = 'GET', body) => {
   pt = await perfOf(ids[1]); assert.strictEqual(pt.fpsMode, 'off'); assert.ok(require('../lib/perf')._P.get(ids[1]).noSi);
   fakes[1].dev.noSi = false; fakes[1].dev.state.on = true;
   assert.strictEqual(require('../lib/perf').drawMode({ on: true, bri: 50, seg: [{ fx: 0 }, { fx: 9, frz: true }] }), 'still');
+
+  // Troubleshoot: plain-language findings with next steps, and a private bug-report summary
+  {
+    const fx = async () => (await call('troubleshoot?refresh=1')).body;
+    let tr = await fx();
+    const mine = (id, key) => tr.findings.find(f => f.device === id && f.key === key);
+    assert.ok(mine(ids[1], 'wifi') && mine(ids[1], 'wifi').steps.length, 'weak WiFi found: ' + JSON.stringify(tr.findings.map(f => f.key)));
+    assert.ok(mine(ids[1], 'fps'), 'low frame rate found');
+    assert.ok(!tr.findings.some(f => f.device === ids[0]), 'healthy controller has no findings');
+    assert.ok(tr.findings.every((f, i, a) => !i || ({ crit: 0, warn: 1, info: 2 })[a[i - 1].level] <= ({ crit: 0, warn: 1, info: 2 })[f.level]), 'worst first');
+    // A controller that stops answering
+    fakes[2].dev.down = true;
+    tr = await fx();
+    const off = mine(ids[2], 'offline');
+    assert.ok(off && off.level === 'crit' && off.action === 'scan' && off.title === 'Stopped responding', JSON.stringify(off));
+    // Report: no addresses or names unless asked
+    let rep = (await call('troubleshoot/report')).body.text;
+    assert.ok(/WLED Control Panel diagnostics/.test(rep) && /Controller 2: /.test(rep) && /Stopped responding/.test(rep), rep);
+    assert.ok(!/127\.0\.0\.1|Mega Tree|Roofline|AA:BB/.test(rep), 'report leaks addresses or names:\n' + rep);
+    const iss = (await call('troubleshoot/report')).body.issue;
+    assert.ok(iss.startsWith('https://github.com/MatWraps/WLED-Control-Panel/issues/new?') && decodeURIComponent(iss).includes('Controller 2: '), iss);
+    rep = (await call('troubleshoot/report?names=1')).body.text;
+    assert.ok(/Mega Tree/.test(rep) && !/127\.0\.0\.1/.test(rep), rep);
+    assert.strictEqual(require('../lib/report').scrub('err 192.168.1.20:80 / aa:bb:cc:dd:ee:ff'), 'err [address] / [mac]');
+    fakes[2].dev.down = false;
+    await call('performance?refresh=1');
+    // Schedules: missed (panel off / asleep), half failed, needs a location
+    const tz = scheduler.tzOf(), now = Date.now(), p = scheduler.partsIn(now, tz);
+    const m = Math.floor((p.min - 90 + 1440) % 1440);
+    const hhmm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const ms = (await call('schedules', 'POST', { name: 'Porch on', start: { type: 'time', time: hhmm }, targets: { all: true }, action: { type: 'on' } })).body;
+    tr = await fx();
+    assert.ok(!tr.findings.some(f => f.schedule === ms.id), 'a schedule made after its time is not "missed"');
+    const live = scheduler.list().find(x => x.id === ms.id);
+    live.editedAt = now - 3 * 864e5; live.lastFired = {};
+    tr = await fx();
+    const missed = tr.findings.find(f => f.schedule === ms.id && f.key === 'missed-start');
+    assert.ok(missed && /^Didn't run at /.test(missed.title) && missed.subject === 'Porch on', JSON.stringify(tr.findings.filter(f => f.schedule)));
+    live.lastResult = { at: now - 60e3, which: 'start', ok: true, devices: 3, failed: 1 };
+    live.lastFired = { start: scheduler.partsIn(scheduler.epochOf(p.y, p.m, p.d, m, tz) > now ? now - 864e5 : now, tz).ymd };
+    tr = await fx();
+    assert.ok(tr.findings.some(f => f.schedule === ms.id && f.key === 'partial'), 'half-failed run');
+    assert.ok(!tr.findings.some(f => f.schedule === ms.id && f.key === 'missed-start'), 'ran: not missed');
+    const ss2 = (await call('schedules', 'POST', { name: 'Dusk', start: { type: 'sunset', offset: 0 }, targets: { all: true }, action: { type: 'on' } })).body;
+    const st0 = require('../lib/store').get().settings, loc0 = { lat: st0.lat, lon: st0.lon };
+    st0.lat = null; st0.lon = null;
+    tr = await fx();
+    assert.ok(tr.findings.some(f => f.schedule === ss2.id && f.key === 'noloc' && f.level === 'crit'));
+    Object.assign(st0, loc0);
+    rep = (await call('troubleshoot/report')).body.text;
+    assert.ok(/Schedule \d: /.test(rep) && !/Porch on/.test(rep), rep);
+    await call('schedules/' + ms.id, 'DELETE'); await call('schedules/' + ss2.id, 'DELETE');
+  }
   // A restart shows up
   fakes[0].dev.bootAt = Date.now() - 7200e3; await call('performance?refresh=1');
   fakes[0].dev.bootAt = Date.now() - 5000;

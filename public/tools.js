@@ -1,4 +1,4 @@
-// Tools view: Schedules (schedule.js), Performance and Backups.
+// Tools view: Schedules (schedule.js), Performance, Troubleshoot and Backups.
 (() => {
   const $ = s => document.querySelector(s);
   const toast = (m, e) => window.PanelApp.toast(m, e);
@@ -37,6 +37,7 @@
     document.querySelectorAll('#toolsTabs button').forEach(b => b.classList.toggle('active', b.dataset.v === tab));
     $('#tabSched').classList.toggle('hidden', tab !== 'sched');
     $('#tabPerf').classList.toggle('hidden', tab !== 'perf');
+    $('#tabFix').classList.toggle('hidden', tab !== 'fix');
     $('#tabBackup').classList.toggle('hidden', tab !== 'backup');
     $('#tabRemote').classList.toggle('hidden', tab !== 'remote');
     $('#tabHa').classList.toggle('hidden', tab !== 'ha');
@@ -44,6 +45,7 @@
     if (tab === 'sched') window.PanelSchedule.show(); else window.PanelSchedule.hide();
     clearInterval(T.perfTimer);
     if (tab === 'perf') { loadPerf(true); T.perfTimer = setInterval(() => loadPerf(false), 3000); }
+    if (tab === 'fix') { loadFix(true); T.perfTimer = setInterval(() => loadFix(false), 10000); }
     if (tab === 'backup') loadBackups();
     if (tab === 'remote') loadRemote();
     if (tab === 'ha') loadHa();
@@ -115,6 +117,57 @@
   }
   // A small dot on the Health button when something needs a look.
   const bgCheck = () => api('performance?bg=1').then(st => setDot(st.summary)).catch(() => {});
+
+  // ---------- Troubleshoot ----------
+  // Findings come from lib/diagnose.js; the bug-report text from lib/report.js (English, no addresses).
+  const FIX_ICON = { crit: '⛔', warn: '⚠️', info: 'ℹ️' };
+  const FIX_ACTION = {
+    scan: ['📡 Find controllers', () => { close(); document.querySelector('#btnScan')?.click(); }],
+    sched: ['⏰ Open Schedules', () => setTab('sched')],
+    perf: ['📈 Open Health', () => setTab('perf')],
+  };
+  function fixCard(f) {
+    const act = FIX_ACTION[f.action];
+    return el('div', { class: `card fix-card ${f.level}` },
+      el('div', { class: 'perf-head' }, el('span', {}, FIX_ICON[f.level] || ''), el('b', {}, f.title),
+        f.subject && el('span', { class: 'badge' }, (f.area === 'schedule' ? '⏰ ' : '💡 ') + f.subject)),
+      f.why && el('p', {}, f.why),
+      f.steps.length ? el('div', { class: 'hint' }, 'Try this:') : null,
+      f.steps.length ? el('ol', {}, ...f.steps.map(t => el('li', {}, t))) : null,
+      act && el('div', { class: 'fix-act' }, el('button', { class: 'btn ghost', onclick: act[1] }, act[0])));
+  }
+  let fixKey = '';
+  async function loadFix(refresh) {
+    try {
+      const r = await api('troubleshoot' + (refresh ? '?refresh=1' : ''));
+      const c = r.counts;
+      $('#fixSummary').textContent = r.findings.length ? `${c.crit} problem(s) · ${c.warn} warning(s)` : '';
+      const key = JSON.stringify(r.findings);
+      if (key !== fixKey || refresh) { // don't redraw (and lose the scroll spot) when nothing changed
+        fixKey = key;
+        $('#fixList').replaceChildren(...(r.findings.length ? r.findings.map(fixCard)
+          : [el('div', { class: 'card sched-card fix-ok' }, el('b', {}, '✅ Everything looks fine'),
+            el('span', { class: 'hint' }, c.controllers ? `No problems found with your ${c.controllers} controller(s) and ${c.schedules} schedule(s).` : 'Add a controller first: run Find controllers, or use the Setup guide.'),
+            c.checking ? el('div', { class: 'hint' }, `Still checking ${c.checking} controller(s)...`) : null)]));
+      }
+      if (refresh || $('#fixText').value === '') loadReport();
+    } catch (e) { if (refresh) toast(e.message, true); }
+  }
+  async function loadReport() {
+    try {
+      const { text, issue } = await api('troubleshoot/report' + ($('#fixNames').checked ? '?names=1' : ''));
+      $('#fixText').value = text;
+      $('#fixIssue').href = issue; // a new GitHub issue, with the report filled in when it fits in a link
+      return text;
+    } catch (e) { toast(e.message, true); return ''; }
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* not a secure page (plain http on the LAN): fall back */ }
+    const ta = $('#fixText');
+    ta.closest('details').open = true;
+    ta.focus(); ta.select();
+    try { return document.execCommand('copy'); } catch { return false; }
+  }
 
   // ---------- Backups ----------
   const REASON = { manual: 'Manual', daily: 'Daily (automatic)', 'before-rename': 'Automatic: before a rename', 'before-audio': 'Automatic: before audio sync change', 'before-restore': 'Automatic: before a restore' };
@@ -309,6 +362,16 @@
     document.querySelectorAll('#toolsTabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.v)));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#schedView').classList.contains('hidden') && !document.querySelector('dialog[open]')) close(); });
     $('#perfRefresh').addEventListener('click', () => loadPerf(true));
+    $('#perfFix').addEventListener('click', () => setTab('fix'));
+    $('#fixRefresh').addEventListener('click', () => loadFix(true));
+    $('#fixNames').addEventListener('change', loadReport);
+    $('#fixCopy').addEventListener('click', async () => {
+      const text = await loadReport();
+      if (!text) return;
+      if (await copyText(text)) toast('Copied. Paste it into your bug report.');
+      else toast('Couldn\'t copy by itself: select the text below and copy it.', true);
+    });
+    $('#fixIssue').addEventListener('click', () => { copyText($('#fixText').value).catch(() => {}); });
     $('#bkNew').addEventListener('click', async () => {
       const label = prompt('Name this backup (optional)', `Before changes ${new Date().toLocaleDateString()}`);
       if (label === null) return;

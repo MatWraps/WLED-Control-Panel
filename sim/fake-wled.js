@@ -283,6 +283,7 @@ function start(i, port, opts = {}) {
     req.on('end', () => { let b = {}; try { b = JSON.parse(raw || '{}'); } catch { b = null; } cb(b, raw); });
   };
   const server = http.createServer((req, res) => {
+    if (dev.down) { req.socket.destroy(); return; } // dev.down = true: acts unplugged (for the troubleshooter)
     const json = body => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(body)); };
     const url = req.url.split('?')[0].replace(/\/$/, '');
     const info = () => {
