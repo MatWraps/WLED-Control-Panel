@@ -219,6 +219,24 @@ dialog input[type=text] { width: 100%; margin: 6px 0; }
   max-width: 90vw; background: var(--glass-strong); }
 .toast.err { border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
 
+/* ---------- Which controllers changed / didn't (public/results.js) ---------- */
+.rs-card { position: fixed; right: 18px; bottom: 76px; z-index: 49; width: min(380px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px;
+  background: var(--glass-strong); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); box-shadow: var(--glass-shadow); }
+.rs-head { display: flex; align-items: center; gap: 8px; }
+.rs-title { flex: 1; font-size: 14px; }
+.rs-x { flex: none; }
+.rs-sum { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; font-size: 13px; }
+.rs-ok { color: var(--ok); } .rs-bad { color: var(--danger); } .rs-wait { color: var(--muted); }
+.rs-list { list-style: none; margin: 6px 0; padding: 0; max-height: 160px; overflow: auto; font-size: 13px; }
+.rs-list li { padding: 3px 0; border-top: 1px solid var(--glass-border); }
+.rs-list li:first-child { border-top: 0; }
+.rs-name { font-weight: 600; } .rs-why { color: var(--muted); font-size: 12px; }
+.rs-done { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.rs-hint { font-size: 12px; color: var(--faint); margin: 4px 0 8px; }
+.rs-actions { display: flex; gap: 8px; justify-content: flex-end; }
+@media (max-width: 899px) { body.with-nav .rs-card { bottom: 132px; right: 12px; } }
+
 /* ---------- Live preview ---------- */
 .strip { display: block; width: 100%; height: 8px; margin-top: 12px; border-radius: 99px; background: #000; position: relative; image-rendering: pixelated;
   box-shadow: 0 0 14px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06); }

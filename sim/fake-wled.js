@@ -1,5 +1,8 @@
 // Fake WLED controllers for trying the panel without hardware.
-// Usage: node sim/fake-wled.js [count=3] [startPort=8801] [--matrix]
+// Usage: node sim/fake-wled.js [count=3] [startPort=8801] [--matrix] [--offline=3] [--offline=2:60]
+//   --offline=N makes fake number N (counting from 1) stop answering, like a controller that lost power or Wi-Fi.
+//   --offline=N:S does the same for the first S seconds only, so you can see a failure and then "Retry failed" work.
+//   Tests can also set fake.dev.offline = true / false at any time.
 // Then add them in the panel by IP: 127.0.0.1:8801, 127.0.0.1:8802, ...
 const http = require('http');
 const crypto = require('crypto');
@@ -283,6 +286,8 @@ function start(i, port, opts = {}) {
     req.on('end', () => { let b = {}; try { b = JSON.parse(raw || '{}'); } catch { b = null; } cb(b, raw); });
   };
   const server = http.createServer((req, res) => {
+    // A controller that is unplugged or off the Wi-Fi: the connection just drops.
+    if (dev.offline && (dev.offline === true || Date.now() < dev.offline)) return req.socket.destroy();
     const json = body => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(body)); };
     const url = req.url.split('?')[0].replace(/\/$/, '');
     const info = () => {
@@ -393,7 +398,17 @@ if (require.main === module) {
   const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
   const count = Number(args[0] || 3);
   const startPort = Number(args[1] || 8801);
-  for (let i = 0; i < count; i++) start(i, startPort + i);
+  const fakes = [];
+  for (let i = 0; i < count; i++) fakes.push(start(i, startPort + i));
+  for (const a of process.argv.filter(x => x.startsWith('--offline='))) {
+    for (const part of a.slice(10).split(',')) {
+      const [n, secs] = part.split(':').map(Number);
+      const f = fakes[n - 1];
+      if (!f) continue;
+      f.dev.offline = secs ? Date.now() + secs * 1000 : true;
+      console.log(`Fake #${n} (port ${startPort + n - 1}) is offline${secs ? ` for the first ${secs} seconds` : ''}.`);
+    }
+  }
   // --matrix adds one more fake: a 32x8 2D matrix sign, for trying the 2D segment options and Scrolling Text.
   if (process.argv.includes('--matrix')) start(count, startPort + count, { matrix: true });
 }

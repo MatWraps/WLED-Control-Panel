@@ -234,7 +234,7 @@
     const fx = o.source === 'custom' ? (ST.lib.effects.find(e => e.id === o.customId)?.name || 'your effect') : o.source === 'master' ? 'follow a master' : (ST.fxNames?.[o.effect] || o.effect);
     return `${fx} · speed ${Number(o.speed ?? 1).toFixed(2)}x${o.source === 'builtin' ? ` · intensity ${Math.round((o.intensity ?? 0.5) * 100)}%` : ''}`;
   };
-  async function play(opts) { try { await LY().save(); await api('show/start', 'POST', opts); LY().refreshShow?.(); toast('Playing on your lights'); } catch (e) { toast(e.message, true); } }
+  async function play(opts) { try { await LY().save(); const r = await api('show/start', 'POST', opts); LY().refreshShow?.(); if (window.PanelResults) window.PanelResults.showStarted(r, 'Playing on your lights'); else toast('Playing on your lights'); } catch (e) { toast(e.message, true); } }
   async function share(what, name) { try { download(`${slug(name)}.wledpanel.json`, await api('studio/export', 'POST', what)); } catch (e) { toast(e.message, true); } }
   async function del(kind, id, name) { if (!confirm(`Delete "${name}"?`)) return; await api(`studio/${kind}/${id}`, 'DELETE'); await refreshLibrary(); }
 
