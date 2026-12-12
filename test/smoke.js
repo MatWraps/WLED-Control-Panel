@@ -1072,6 +1072,35 @@ const call = async (p, method = 'GET', body) => {
     fakeGh.close();
   }
 
+  // Languages: files are served (also behind an ingress prefix), valid, and up to date.
+  {
+    const fs = require('fs');
+    const langDir = path.join(__dirname, '..', 'public', 'lang');
+    const get = async p => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`); return { status: r.status, type: r.headers.get('content-type'), body: await r.text() }; };
+    const list = JSON.parse((await get('/lang/languages.json')).body);
+    assert.ok(list.some(l => l.code === 'en') && list.some(l => l.code === 'fr'), JSON.stringify(list));
+    const fr = await get('/some/prefix/lang/fr.json');
+    assert.strictEqual(fr.status, 200);
+    assert.ok(/json/.test(fr.type));
+    assert.strictEqual(JSON.parse(fr.body)._meta.code, 'fr');
+    assert.strictEqual((await get('/lang/../server.json')).status, 404);
+    assert.ok(/i18n\.js/.test((await get('/')).body));
+    const { collect } = require('../tools/i18n-extract');
+    const keys = collect();
+    const en = JSON.parse(fs.readFileSync(path.join(langDir, 'en.json'), 'utf8')).strings;
+    assert.deepStrictEqual(Object.keys(en), keys, 'Interface text changed: run node tools/i18n-extract.js');
+    for (const l of list.filter(l => l.code !== 'en')) {
+      const s = JSON.parse(fs.readFileSync(path.join(langDir, l.code + '.json'), 'utf8')).strings;
+      assert.deepStrictEqual(Object.keys(s), keys, `${l.code}.json is out of date: run node tools/i18n-extract.js`);
+      for (const [k, v] of Object.entries(s)) {
+        if (!v) continue;
+        // A translation may drop a value (an English plural "s"), but never add one.
+        const ph = x => x.match(/\{\d+\}/g) || [];
+        for (const p of ph(v)) assert.ok(ph(k).includes(p), `${l.code}.json: "${k}" has no ${p} value`);
+      }
+    }
+  }
+
   console.log('ALL SMOKE TESTS PASSED');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

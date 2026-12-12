@@ -633,6 +633,8 @@ const server = http.createServer(async (req, res) => {
     if (m) return await api(req, res, m[1].split('/').filter(Boolean).map(decodeURIComponent));
 
     let file = url.pathname.replace(/^.*\/(?=[^/]*$)/, '/'); // last path segment only
+    const langFile = url.pathname.match(/\/lang\/([\w-]+\.json)$/); // language files live in public/lang/
+    if (langFile) file = '/lang/' + langFile[1];
     if (file === '/' || !path.extname(file)) file = '/index.html';
     const full = path.join(PUBLIC, path.normalize(file));
     if (!full.startsWith(PUBLIC)) return send(res, 403, { error: 'forbidden' });

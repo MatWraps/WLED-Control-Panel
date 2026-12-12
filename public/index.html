@@ -7,6 +7,7 @@
   <title>WLED Panel</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
+  <script src="i18n.js"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -226,6 +227,9 @@
   <dialog id="themeDlg">
     <form method="dialog">
       <h3>Look and feel</h3>
+      <label class="field">Language
+        <select id="langSel"><option value="auto">Automatic (same as this device)</option></select>
+      </label>
       <label class="field">Theme<select id="themeSel"></select></label>
       <label class="field">Light or dark
         <select id="modeSel">
