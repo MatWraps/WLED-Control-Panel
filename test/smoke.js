@@ -1094,8 +1094,9 @@ const call = async (p, method = 'GET', body) => {
       assert.deepStrictEqual(Object.keys(s), keys, `${l.code}.json is out of date: run node tools/i18n-extract.js`);
       for (const [k, v] of Object.entries(s)) {
         if (!v) continue;
-        const ph = x => (x.match(/\{\d+\}/g) || []).sort().join();
-        assert.strictEqual(ph(v), ph(k), `${l.code}.json: "${k}" must keep the same {0}, {1} values`);
+        // A translation may drop a value (an English plural "s"), but never add one.
+        const ph = x => x.match(/\{\d+\}/g) || [];
+        for (const p of ph(v)) assert.ok(ph(k).includes(p), `${l.code}.json: "${k}" has no ${p} value`);
       }
     }
   }

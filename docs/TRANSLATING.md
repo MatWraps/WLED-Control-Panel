@@ -22,7 +22,9 @@ you only fill in text.
 - The right side is your translation. **Empty means "not translated yet"**: the panel shows the
   English text there, so a half-finished file is fine and you can send it in parts.
 - `{0}`, `{1}`, ... are values filled in while the panel runs (a name, a number). Keep every one
-  of them; you may move them around (`"{1} sur {0}"` is fine).
+  of them; you may move them around (`"{1} sur {0}"` is fine). The one exception: a value that
+  only adds the English plural "s" (`"{0} controller{1}"`) can be left out if your language
+  doesn't build plurals that way (`"Controller: {0}"`).
 - Some lines are proper names (WLED effects such as "Rainbow", sports teams, "Home Assistant",
   "xLights"). Leave those empty if they should stay as they are.
 - A few English lines are pieces of a sentence with a bold word in the middle, for example
