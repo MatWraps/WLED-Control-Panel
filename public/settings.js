@@ -74,8 +74,49 @@
   }
   function close() { $('#settingsView')?.classList.add('hidden'); }
 
+  // Your own translation (lib/langs.js): download a complete file, import it back, or drop it.
+  const T = (s, ...v) => (window.I18N ? I18N.t(s, ...v) : s.replace(/\{(\d+)\}/g, (a, n) => v[n] ?? a));
+  const curLang = () => window.I18N?.lang || 'en';
+  async function transInfo() {
+    const list = (await window.I18N?.languages?.()) || [];
+    const l = list.find(x => x.code === curLang());
+    $('#transDel')?.classList.toggle('hidden', !l?.own);
+    const info = $('#transInfo'); if (!info) return;
+    info.textContent = curLang() === 'en'
+      ? T('The panel is in English now. Download gives an empty file to start a new language.')
+      : l?.own ? T('{0}: using your own translation.', l.name) : T('{0}: using the built-in translation.', l?.name || curLang());
+  }
+  function transInit() {
+    $('#setTrans')?.addEventListener('toggle', transInfo);
+    $('#transGet')?.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = 'api/lang/' + (curLang() === 'en' ? 'new' : encodeURIComponent(curLang()));
+      a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+    });
+    $('#transPut')?.addEventListener('click', () => $('#transFile').click());
+    $('#transFile')?.addEventListener('change', async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      let file;
+      try { file = JSON.parse(await f.text()); } catch { return toast(T('That file is not a language file (it could not be read as JSON)'), true); }
+      const code = file?._meta?.code && file._meta.code !== 'xx' ? file._meta.code : curLang();
+      try {
+        const r = await fetch('api/lang/' + encodeURIComponent(code), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(file) });
+        const out = await r.json();
+        if (!r.ok) throw new Error(out.error || 'failed');
+        toast(T('Saved: {0} of {1} lines translated', out.translated, out.total));
+        setTimeout(() => window.I18N?.set ? I18N.set(out.code) : location.reload(), 900);
+      } catch (err) { toast(T('Could not import: {0}', err.message), true); }
+    });
+    $('#transDel')?.addEventListener('click', async () => {
+      if (!confirm(T('Remove your own translation and use the built-in one? Download it first if you want to keep it.'))) return;
+      try { const r = await fetch('api/lang/' + encodeURIComponent(curLang()), { method: 'DELETE' }); if (!r.ok) throw new Error(); location.reload(); } catch { toast('Could not save that setting', true); }
+    });
+  }
+
   function init() {
     apply();
+    transInit();
     load();
     $('#setAdvanced')?.addEventListener('change', e => setAdvanced(e.target.checked));
     $('#settingsClose')?.addEventListener('click', () => { close(); window.PanelNav?.go('home'); });

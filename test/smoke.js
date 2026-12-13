@@ -1390,6 +1390,43 @@ const call = async (p, method = 'GET', body) => {
     }
   }
 
+  // Your own translation: kept in the data folder, laid over the built-in file, export/import/remove.
+  {
+    const raw = async (p, opts) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, opts); return { status: r.status, head: r.headers, body: await r.text() }; };
+    const builtinFr = JSON.parse((await raw('/lang/fr.json')).body).strings;
+    const key = Object.keys(builtinFr).find(k => builtinFr[k] && !/\{\d+\}/.test(k));
+    const blank = Object.keys(builtinFr).find(k => !builtinFr[k]);
+    let r = await raw('/api/lang/fr');
+    assert.ok(/attachment/.test(r.head.get('content-disposition')));
+    const file = JSON.parse(r.body);
+    assert.strictEqual(file._meta.code, 'fr');
+    assert.deepStrictEqual(Object.keys(file.strings), Object.keys(builtinFr));
+    file.strings[key] = 'Mon texte'; file.strings[blank] = 'Nouveau';
+    r = await call('lang/fr', 'PUT', file);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.strictEqual(r.body.changed, 2); // only lines that differ from the built-in file are kept
+    const fr = JSON.parse((await raw('/lang/fr.json')).body);
+    assert.strictEqual(fr.strings[key], 'Mon texte');
+    assert.strictEqual(fr.strings[blank], 'Nouveau');
+    assert.ok(JSON.parse((await raw('/lang/languages.json')).body).find(l => l.code === 'fr').own);
+    // A new language from the blank file.
+    const blankFile = JSON.parse((await raw('/api/lang/new')).body);
+    assert.strictEqual(blankFile._meta.code, 'xx');
+    blankFile._meta = { code: 'pl', name: 'Polski<script>' }; blankFile.strings[key] = 'Mój tekst';
+    assert.strictEqual((await call('lang/pl', 'PUT', blankFile)).status, 200);
+    const pl = JSON.parse((await raw('/lang/languages.json')).body).find(l => l.code === 'pl');
+    assert.strictEqual(pl.name, 'Polskiscript');
+    assert.strictEqual(JSON.parse((await raw('/lang/pl.json')).body).strings[key], 'Mój tekst');
+    // Bad files and codes are refused.
+    assert.strictEqual((await call('lang/fr', 'PUT', { nope: 1 })).status, 400);
+    assert.strictEqual((await call('lang/en', 'PUT', { strings: {} })).status, 400);
+    assert.strictEqual((await call('lang/x', 'PUT', { _meta: { code: '../../config' }, strings: {} })).status, 400);
+    // Back to built-in.
+    await call('lang/fr', 'DELETE'); await call('lang/pl', 'DELETE');
+    assert.strictEqual(JSON.parse((await raw('/lang/fr.json')).body).strings[key], builtinFr[key]);
+    assert.strictEqual((await raw('/lang/pl.json')).status, 404);
+  }
+
   console.log('ALL SMOKE TESTS PASSED');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
