@@ -976,6 +976,53 @@ const call = async (p, method = 'GET', body) => {
       await call('schedules/' + sch.id, 'DELETE'); await call('scenes/' + gb.id, 'DELETE');
       delete fakes[0].dev.presets[12]; delete fakes[1].dev.presets[12];
     }
+    // Presets that real controllers make hard to read: a busy controller, one that never saved a preset (404),
+    // a damaged file (NULs / junk after the end), presets with no name. The Scenes page is told which failed and why.
+    {
+      const W = () => call('scenes').then(r => r.body);
+      fakes[0].dev.presets[14] = { n: '', on: true, seg: [{ id: 0, col: [[0, 255, 0]] }] };
+      fakes[0].dev.presets[15] = { n: 'Busy test', on: true };
+      let r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.deepStrictEqual(r.failed, []);
+      assert.ok(r.scenes.some(x => x.name === 'Preset 14' && x.wled), 'a preset with an empty name still comes in');
+      const busyScene = r.scenes.find(x => x.name === 'Busy test');
+      fakes[0].dev.presetsStatus = 503;
+      r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.strictEqual(r.failed.length, 1); assert.strictEqual(r.failed[0].id, ids[0]); assert.strictEqual(r.failed[0].code, 'busy');
+      assert.ok(r.scenes.some(x => x.id === busyScene.id), 'a controller that can\'t be read keeps its scenes');
+      assert.strictEqual((await W()).wled.failed[0].code, 'busy', 'the failure is remembered for the Scenes page');
+      // Damaged file: NUL bytes and junk after the last }
+      fakes[0].dev.presetsStatus = 0;
+      fakes[0].dev.presets[16] = { n: 'After repair', on: true };
+      fakes[0].dev.presetsRaw = JSON.stringify(fakes[0].dev.presets) + '\0\0\0  garbage';
+      r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.deepStrictEqual(r.failed, [], 'a file with junk at the end is still read');
+      assert.ok(r.scenes.some(x => x.name === 'After repair'));
+      assert.deepStrictEqual((await W()).wled.failed, [], 'fixed controllers leave the problem list');
+      fakes[0].dev.presetsRaw = '{"0":{},"1":{"n":"Warm wh';
+      r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.strictEqual(r.failed[0]?.code, 'damaged');
+      assert.ok(r.scenes.some(x => x.name === 'After repair'), 'unreadable file keeps what it had');
+      fakes[0].dev.presetsRaw = null;
+      // Never saved a preset: WLED answers its 404 page. That's "no presets", not a problem.
+      fakes[2].dev.presetsStatus = 404;
+      r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.deepStrictEqual(r.failed, []);
+      assert.ok(!r.scenes.filter(x => x.wled).some(x => x.targets.devices.includes(ids[2])), '404 = no presets on that controller');
+      fakes[2].dev.presetsStatus = 0;
+      // Deleted presets stay hidden until "Bring them back"
+      await call('scenes/' + busyScene.id, 'DELETE');
+      r = (await call('scenes/sync-wled', 'POST', {})).body;
+      assert.ok(r.hidden >= 1); assert.ok(r.wled.hidden >= 1);
+      assert.ok(!r.scenes.some(x => x.name === 'Busy test'));
+      r = (await call('scenes/wled-unhide', 'POST', {})).body;
+      assert.ok(r.back >= 1); assert.ok(r.scenes.some(x => x.name === 'Busy test'), 'brought back'); assert.strictEqual(r.wled.hidden, 0);
+      // A full check asked while a one-controller check runs still reads every controller
+      const [a, b] = await Promise.all([call('devices', 'POST', { ip: '127.0.0.1:18801' }), call('scenes/sync-wled', 'POST', {})]);
+      assert.ok(a.status === 200); assert.strictEqual(b.body.controllers, 3);
+      for (const k of [14, 15, 16]) delete fakes[0].dev.presets[k];
+      await call('scenes/sync-wled', 'POST', {});
+    }
 
     // Off scene, sharing, first-run guide
     const off = (await call('scenes', 'POST', { name: 'All off', look: { kind: 'off' } })).body;

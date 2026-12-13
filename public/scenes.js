@@ -84,6 +84,8 @@
   async function stopPlaylist() { await api('scenes/stop', 'POST', {}); await load(); }
 
   // ---------- Home: favourite scenes as one-tap chips ----------
+  // Presets read from the controllers aren't starred, so on Home they'd be invisible. Until one is starred, a chip says they're there.
+  const wledWaiting = () => { const w = SN.scenes.filter(x => x.wled); return w.length && !w.some(x => x.favorite) ? w.length : 0; };
   function renderHome() {
     const box = $('#sceneRow');
     if (!box) return;
@@ -95,6 +97,7 @@
         el('i', { style: bar(s.colors) }), (s.icon || '✨') + ' ', el('b', {}, s.name))),
       SN.playlist ? el('button', { class: 'scene-chip stop', title: `Now: ${SN.playlist.current?.name || ''}`, onclick: stopPlaylist }, '■ Stop ', el('b', {}, SN.playlist.name)) : null,
       el('button', { class: 'qchip', title: 'Save what your lights show right now as a scene', onclick: () => saveWhatsOn({ all: true }) }, '☆ Save what\'s on'),
+      wledWaiting() ? el('button', { class: 'qchip', title: 'Presets saved in the WLED app. Star one to put it here.', onclick: () => window.PanelNav?.go('scenes') }, `💾 ${wledWaiting()} WLED preset(s) ›`) : null,
       el('button', { class: 'qchip', onclick: () => window.PanelNav?.go('scenes') }, favs.length ? 'All scenes ›' : 'Scenes ›')].filter(Boolean));
   }
 
@@ -141,19 +144,50 @@
             el('li', {}, 'Open ', el('b', {}, '🎨 Themes'), ', tap a look to try it and press ', el('b', {}, '☆'), ' on the theme.'),
             el('li', {}, 'In ', el('b', {}, 'Big show'), ', press ', el('b', {}, '☆ Save as scene'), '.'))),
       el('div', { class: 'sched-title sn-wled-head' }, el('h3', {}, '💾 From your controllers'), el('span', { class: 'grow' }),
-        el('button', { class: 'btn ghost xs', title: 'Read the presets saved on every controller again', onclick: syncWled }, '↻ Check controllers')),
+        el('button', { class: 'btn ghost xs', title: 'Read the presets saved on every controller again', onclick: syncWled }, '↻ Refresh from WLED')),
       el('p', { class: 'hint' }, 'Presets and playlists you saved in the WLED app, read from each controller when the panel finds it (and every 30 minutes). A preset with the same name on several controllers is one scene for all of them. Star one to put it on Home; delete one you don\'t want and it stays gone.'),
-      fromWled().length ? el('div', { class: 'scenes sn-grid' }, fromWled().map(card)) : el('p', { class: 'hint' }, 'None found yet. Presets saved on a controller in the WLED app show up here.'),
+      wledProblems(),
+      fromWled().length ? el('div', { class: 'scenes sn-grid' }, fromWled().map(card)) : el('p', { class: 'hint' }, 'None found yet. Presets saved on a controller in the WLED app show up here. Saved one just now? Press ↻ Refresh from WLED.'),
+      SN.wled?.hidden ? el('p', { class: 'hint' }, `${SN.wled.hidden} preset(s) you deleted here are kept hidden. `,
+        el('button', { class: 'btn ghost xs', onclick: unhideWled }, 'Bring them back')) : null,
     ].filter(Boolean));
+  }
+
+  // Controllers whose presets couldn't be read on the last check: say which and why, instead of just "none found".
+  const WHY = {
+    offline: 'didn\'t answer. Is it switched on and on the WiFi?',
+    busy: 'was too busy to answer. Try again in a moment.',
+    damaged: 'has a damaged presets file. Open its WLED app, check Presets, and save one preset again to rewrite the file.',
+    http: 'wouldn\'t share its presets file.',
+  };
+  function wledProblems() {
+    const bad = SN.wled?.failed || [];
+    if (!bad.length) return null;
+    return el('div', { class: 'card sched-card sn-wled-bad' },
+      el('b', {}, `⚠ Couldn't read the presets on ${bad.length} controller(s)`),
+      el('ul', { class: 'perf-warn' }, bad.map(x => el('li', { class: 'warn', title: x.error }, el('b', {}, x.name || x.id), ' ', WHY[x.code] || WHY.offline))),
+      el('p', { class: 'hint' }, 'Scenes it already had are kept until it can be read again.'),
+      el('button', { class: 'btn ghost xs', onclick: syncWled }, '↻ Try again'));
+  }
+  async function unhideWled() {
+    try {
+      const r = await api('scenes/wled-unhide', 'POST', {});
+      Object.assign(SN, { scenes: r.scenes, active: r.active, playlist: r.playlist, wled: r.wled });
+      toast(`Brought back ${r.added} preset(s)`);
+      renderPage(); renderHome();
+    } catch (e) { toast(e.message, true); }
   }
 
   const mine = () => SN.scenes.filter(x => !x.wled);
   const fromWled = () => SN.scenes.filter(x => x.wled);
   async function syncWled() {
     try {
+      toast('Reading presets from your controllers…');
       const r = await api('scenes/sync-wled', 'POST', {});
-      Object.assign(SN, { scenes: r.scenes, active: r.active, playlist: r.playlist });
-      toast(r.added || r.updated || r.removed ? `Checked ${r.controllers} controller(s): ${r.added} new, ${r.updated} changed, ${r.removed} removed` : `Checked ${r.controllers} controller(s): nothing new`);
+      Object.assign(SN, { scenes: r.scenes, active: r.active, playlist: r.playlist, wled: r.wled });
+      const bad = r.failed?.length || 0;
+      if (bad) toast(`Couldn't read ${bad} controller(s). See Scenes for why.`, true);
+      else toast(r.added || r.updated || r.removed ? `Checked ${r.controllers} controller(s): ${r.added} new, ${r.updated} changed, ${r.removed} removed` : `Checked ${r.controllers} controller(s): nothing new`);
       renderPage(); renderHome();
     } catch (e) { toast(e.message, true); }
   }
