@@ -394,7 +394,7 @@ const call = async (p, method = 'GET', body) => {
     assert.ok(!tr.findings.some(f => f.device === ids[0]), 'healthy controller has no findings');
     assert.ok(tr.findings.every((f, i, a) => !i || ({ crit: 0, warn: 1, info: 2 })[a[i - 1].level] <= ({ crit: 0, warn: 1, info: 2 })[f.level]), 'worst first');
     // A controller that stops answering
-    fakes[2].dev.down = true;
+    fakes[2].dev.offline = true;
     tr = await fx();
     const off = mine(ids[2], 'offline');
     assert.ok(off && off.level === 'crit' && off.action === 'scan' && off.title === 'Stopped responding', JSON.stringify(off));
@@ -407,7 +407,7 @@ const call = async (p, method = 'GET', body) => {
     rep = (await call('troubleshoot/report?names=1')).body.text;
     assert.ok(/Mega Tree/.test(rep) && !/127\.0\.0\.1/.test(rep), rep);
     assert.strictEqual(require('../lib/report').scrub('err 192.168.1.20:80 / aa:bb:cc:dd:ee:ff'), 'err [address] / [mac]');
-    fakes[2].dev.down = false;
+    fakes[2].dev.offline = false;
     await call('performance?refresh=1');
     // Schedules: missed (panel off / asleep), half failed, needs a location
     const tz = scheduler.tzOf(), now = Date.now(), p = scheduler.partsIn(now, tz);
@@ -1123,6 +1123,126 @@ const call = async (p, method = 'GET', body) => {
     assert.ok(/private/.test(up.error), up.error);
     assert.strictEqual(up.available, true); // keeps what it last saw
     fakeGh.close();
+  }
+
+  // Partial failures: some controllers change, some don't. Every multi-controller action says which, with the
+  // reason in plain words, and "Retry failed" sends it again to just the ones that failed.
+  {
+    await call('show/stop', 'POST', {}).catch(() => {});
+    await call('scenes/stop', 'POST', {});
+    const { plainError } = require('../lib/results');
+    assert.strictEqual(plainError('The operation was aborted due to timeout'), 'Did not answer in time.');
+    assert.strictEqual(plainError('fetch failed'), 'Could not be reached.');
+    assert.strictEqual(plainError('127.0.0.1:1/json/state -> HTTP 503 (controller busy)'), 'Was busy and did not take the change.');
+    assert.strictEqual(plainError('x -> HTTP 500'), 'Answered with an error (HTTP 500).');
+    for (let i = 0; i < 3; i++) await call('devices', 'POST', { ip: `127.0.0.1:${18801 + i}` }); // (one was removed above)
+    const devList = (await call('devices')).body;
+    const fids = fakes.map((f, i) => devList.find(d => d.ip === `127.0.0.1:${18801 + i}`).id); // ids may have changed above (restore)
+    const porch = fakes[2], porchId = fids[2];
+    const nm = id => (store => store.getDevice(id).name)(require('../lib/store'));
+    const PN = nm(porchId);
+    const mg = (await call('groups', 'POST', { name: 'Failing yard', members: fids })).body;
+
+    // Group: two change, Porch Arch is unplugged
+    porch.dev.offline = true;
+    let r = (await call(`groups/${mg.id}/state`, 'POST', { on: true, bri: 33 })).body.results;
+    assert.deepStrictEqual(r.map(x => x.ok), [true, true, false]);
+    assert.strictEqual(r[2].name, PN);
+    assert.strictEqual(r[2].error, 'Could not be reached.');
+    assert.ok(r[2].detail, 'the raw error is kept for issue reports');
+    assert.strictEqual(fakes[0].dev.state.bri, 33);
+    assert.notStrictEqual(porch.dev.state.bri, 33);
+    // Quick actions report the same way
+    r = (await call('bulk/state', 'POST', { ids: fids, state: { bri: 34 } })).body.results;
+    assert.deepStrictEqual(r.filter(x => !x.ok).map(x => x.id), [porchId]);
+    // Retry failed = the same change to just the failed ones: the others are not touched again
+    porch.dev.offline = false;
+    fakes[0].dev.state.bri = 99; // changed by someone else meanwhile: a retry must not overwrite it
+    r = (await call('bulk/state', 'POST', { ids: [porchId], state: { on: true, bri: 33 } })).body.results;
+    assert.ok(r.length === 1 && r[0].ok);
+    assert.strictEqual(porch.dev.state.bri, 33);
+    assert.strictEqual(fakes[0].dev.state.bri, 99);
+
+    // Native sync and audio sync name the controller that didn't take the setting
+    porch.dev.offline = true;
+    r = (await call(`groups/${mg.id}/native-sync`, 'POST', { leader: fids[0], enabled: false })).body.results;
+    assert.deepStrictEqual(r.map(x => x.ok), [true, true, false]);
+    assert.strictEqual(r[2].name, PN);
+
+    // Scene: a look on all three; the result lists each controller
+    const sc = (await call('scenes', 'POST', { name: 'Ice blue', targets: { devices: fids }, look: { kind: 'look', seg: { col: [[0, 120, 255]], fx: 0 } } })).body;
+    r = (await call(`scenes/${sc.id}/activate`, 'POST', {})).body;
+    assert.strictEqual(r.failed, 1);
+    assert.deepStrictEqual(r.results.filter(x => !x.ok).map(x => x.name), [PN]);
+    assert.deepStrictEqual(fakes[0].dev.state.seg[0].col[0], [0, 120, 255]);
+    porch.dev.offline = false;
+    fakes[0].dev.state.seg[0].col[0] = [1, 1, 1];
+    r = (await call(`scenes/${sc.id}/activate`, 'POST', { retry: [porchId] })).body;
+    assert.ok(r.retried && r.failed === 0 && r.results.length === 1 && r.results[0].id === porchId, JSON.stringify(r));
+    assert.deepStrictEqual(porch.dev.state.seg[0].col[0], [0, 120, 255]);
+    assert.deepStrictEqual(fakes[0].dev.state.seg[0].col[0], [1, 1, 1], 'retry leaves the controllers that worked alone');
+    // A WLED preset scene retries with each controller's own preset number
+    const ps = (await call('scenes', 'POST', { name: 'Preset 3', targets: { devices: fids }, look: { kind: 'wledPreset', ps: 3, psBy: { [porchId]: 7 } } })).body;
+    porch.dev.offline = true;
+    r = (await call(`scenes/${ps.id}/activate`, 'POST', {})).body;
+    assert.strictEqual(r.failed, 1);
+    porch.dev.offline = false;
+    fakes[0].dev.state.ps = -1;
+    r = (await call(`scenes/${ps.id}/activate`, 'POST', { retry: [porchId] })).body;
+    assert.strictEqual(r.failed, 0);
+    assert.strictEqual(porch.dev.state.ps, 7, "the controller's own preset number");
+    assert.strictEqual(fakes[0].dev.state.ps, -1, 'the others are not sent it again');
+
+    // Big show, native: the one that didn't join is named; retry joins it on the same clock without restarting the rest
+    porch.dev.offline = true;
+    let sh = (await call('show/start', 'POST', { source: 'builtin', effect: 'plasma', mode: 'native', deviceIds: fids })).body;
+    assert.strictEqual(sh.run, 'native');
+    assert.deepStrictEqual(sh.results.map(x => [x.name, x.ok]), [[nm(fids[0]), true], [nm(fids[1]), true], [PN, false]]);
+    assert.strictEqual(sh.results[2].error, 'Could not be reached.');
+    porch.dev.offline = false;
+    const startedAt = require('../lib/show')._S.startedAt, tbOthers = fakes[0].dev.tbCount;
+    sh = (await call('show/retry', 'POST', { ids: [porchId] })).body;
+    assert.deepStrictEqual(sh.results.map(x => [x.id, x.ok]), [[porchId, true]]);
+    assert.ok(sh.native.every(n => n.ok), 'all three are in the show now ' + JSON.stringify(sh.native));
+    assert.strictEqual(require('../lib/show')._S.startedAt, startedAt, 'the show was not restarted');
+    assert.strictEqual(porch.dev.state.seg[0].fx, sim.EFFECTS.indexOf('Plasma'));
+    assert.ok(fakes[0].dev.tbCount > tbOthers, 'everyone gets the shared clock again');
+    // Big show, streamed: there is no reply over UDP, so each controller is asked whether it's there
+    // (the Porch Arch isn't placed in My house, so this uses the Mega Tree)
+    fakes[1].dev.offline = true;
+    sh = (await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', mode: 'stream', deviceIds: fids })).body;
+    assert.strictEqual(sh.run, 'stream');
+    assert.deepStrictEqual(sh.results.filter(x => !x.ok).map(x => x.id), [fids[1]], JSON.stringify(sh.results));
+    fakes[1].dev.offline = false;
+    sh = (await call('show/retry', 'POST', { ids: [fids[1]] })).body;
+    assert.ok(sh.results.length === 1 && sh.results[0].ok);
+    // A scene that is a Big show: retry goes to the running show, not a restart
+    const wave = (await call('scenes', 'POST', { name: 'Wave 2', targets: { devices: fids }, look: { kind: 'show', opts: { source: 'builtin', effect: 'plasma', mode: 'native' } } })).body;
+    porch.dev.offline = true;
+    r = (await call(`scenes/${wave.id}/activate`, 'POST', {})).body;
+    assert.strictEqual(r.failed, 1, JSON.stringify(r.results));
+    assert.deepStrictEqual(r.results.filter(x => !x.ok).map(x => x.id), [porchId]);
+    porch.dev.offline = false;
+    const at2 = require('../lib/show')._S.startedAt;
+    r = (await call(`scenes/${wave.id}/activate`, 'POST', { retry: [porchId] })).body;
+    assert.strictEqual(r.failed, 0, JSON.stringify(r.results));
+    assert.strictEqual(require('../lib/show')._S.startedAt, at2);
+    await call('show/stop', 'POST', {});
+
+    // Scan: a controller the panel knew that didn't answer is listed as missing; "Retry failed" checks it again
+    porch.dev.offline = true;
+    const scan = (await call('scan', 'POST', { wait: true, skipSweep: true })).body;
+    assert.deepStrictEqual((scan.missing || []).map(x => [x.id, x.name, x.ok]), [[porchId, PN, false]], JSON.stringify(scan));
+    assert.strictEqual((await call('devices')).body.find(d => d.id === porchId).online, false);
+    r = (await call('devices/recheck', 'POST', { ids: [porchId] })).body.results;
+    assert.strictEqual(r[0].ok, false);
+    porch.dev.offline = false;
+    r = (await call('devices/recheck', 'POST', { ids: [porchId] })).body.results;
+    assert.ok(r[0].ok);
+    assert.strictEqual((await call('devices')).body.find(d => d.id === porchId).online, true);
+
+    await call(`groups/${mg.id}`, 'DELETE');
+    for (const x of [sc, ps, wave]) await call(`scenes/${x.id}`, 'DELETE');
   }
 
   // Languages: files are served (also behind an ingress prefix), valid, and up to date.

@@ -73,7 +73,8 @@
   async function activate(s) {
     try {
       const r = await api(`scenes/${s.id}/activate`, 'POST', {});
-      toast(`${s.icon || '✨'} ${s.name}` + (r.failed ? ` · ${r.failed} controller(s) didn't answer` : '') + (r.waiting ? ` · ${r.waiting} waiting for another app` : '') + (r.run === 'stream' && r.whyStream ? ' · streamed' : ''), !!r.failed);
+      const okText = `${s.icon || '✨'} ${s.name}` + (r.waiting ? ` · ${r.waiting} waiting for another app` : '') + (r.run === 'stream' && r.whyStream ? ' · streamed' : '');
+      if (window.PanelResults) window.PanelResults.sceneOn(s, r, okText); else toast(okText, !!r.failed);
       await load();
       window.PanelApp.refreshStates?.();
       window.PanelLayout?.refreshShow?.().catch(() => {});
