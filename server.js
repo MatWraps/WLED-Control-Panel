@@ -506,6 +506,13 @@ async function api(req, res, parts) {
     if (method === 'PUT') { try { auth.set(await readBody(req)); return send(res, 200, auth.status(req)); } catch (e) { return send(res, 400, { error: e.message }); } }
   }
 
+  if (resource === 'troubleshoot' && method === 'GET') { // plain-language findings + the bug-report text (lib/diagnose.js, lib/report.js)
+    const q = new URL(req.url, 'http://x').searchParams;
+    if (q.get('refresh')) await perf.poll();
+    if (id === 'report') { const rp = require('./lib/report'), text = rp.build({ names: q.get('names') === '1' }); return send(res, 200, { text, issue: rp.issueUrl(text) }); }
+    return send(res, 200, require('./lib/diagnose').diagnose());
+  }
+
   if (resource === 'performance' && method === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
     if (q.get('refresh')) await perf.poll();

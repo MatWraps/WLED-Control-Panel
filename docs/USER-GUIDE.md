@@ -732,6 +732,10 @@ Pick **Health** in the menu to see how every controller is doing. A red dot next
 
 For each controller, it shows free memory, frame rate against its target, WiFi signal, power draw against WLED's power limiter, uptime and restarts, and storage, with one-hour charts. Problems are explained in plain language with a suggestion, for example that weak WiFi can make big shows and audio sync stutter. A light that is off shows **Off** for frame rate and one showing a solid color shows **Still**: WLED barely redraws then, so a low number there is normal and is not flagged.
 
+**🩺 Troubleshoot** (in the menu, or the button at the top of Health) turns all of this into plain-language answers: which controller stopped responding and since when, weak WiFi, a controller that keeps dropping off, a frame rate that can't keep up, another app (xLights, Falcon Player...) playing to a controller, and schedules that didn't run, failed, only reached some lights, or can't run because your location isn't set. Each one says what it means and what to try, with a button to the right screen.
+
+At the bottom, **📋 Copy details for a bug report** copies a summary to paste into a GitHub issue: panel version, each controller's board, WLED version, WiFi, memory and frame rate, your schedules, and what Troubleshoot found. Controllers and schedules are called "Controller 1", "Schedule 1"... unless you tick **Include the names**. Network addresses, passwords and your location are never included. **Report it on GitHub** opens a new issue with the details filled in.
+
 ---
 
 ## Backups
@@ -771,7 +775,7 @@ Pick **Remote access** in the menu.
 | Problem | Try this |
 |---|---|
 | A controller doesn't appear | Use **Find controllers**. If it still doesn't show up, use **+ Add > Add by IP address**. Make sure the computer and the controller are on the same network (not a guest network). |
-| A controller shows as offline | Check it has power and WiFi. Open its IP address in a browser to check WLED itself responds. |
+| A controller shows as offline | Open **🩺 Troubleshoot**: it says since when and what to try. Check it has power and WiFi. Open its IP address in a browser to check WLED itself responds. |
 | A phone can't open the panel | Use the computer's IP address, not `localhost`, and make sure the phone is on the home WiFi. On Windows, check your WiFi is set as a **Private** network: the installer only opens the firewall for private networks. On a Mac, check WLED Panel is allowed under **System Settings > Privacy & Security > Local Network**. |
 | Tips keep popping up, or I want them back | **Hide all tips** on any tip turns them off. **?** turns them back on or replays them. |
 | No sound-reactive effects are listed | The controller needs a WLED build with AudioReactive. If it has one, close the controller and open it again after a few seconds; busy controllers sometimes answer slowly. |
@@ -784,7 +788,7 @@ Pick **Remote access** in the menu.
 | Music won't start | Open the panel at `http://localhost:8790` on the panel's computer itself. Browsers block sound capture from other addresses. |
 | Big show doesn't light something | Check it's placed in My house, ticked in the list, and its controller is online. |
 | Map lights finds no lights | Film at dusk or later, hold the camera still, start recording before the countdown ends, and keep recording until the flashing stops. Try **Slow** in Timing. |
-| Schedules didn't run | The panel's computer must be on and awake. Check the time zone in Schedules. |
+| Schedules didn't run | **🩺 Troubleshoot** says why (panel not running or asleep, no location for sunset times, lights removed). The panel's computer must be on and awake. Check the time zone in Schedules. |
 | The Matrix tab is missing | The controller isn't set up as a 2D matrix. In WLED open **Config > 2D Configuration**, choose **2D Matrix**, enter the size and save, then open the controller again. |
 | A picture plays streamed instead of on the controller | Read the orange box: on-controller pictures need WLED 0.15 or newer on an ESP32, and room on the controller. Delete old GIFs under **On the controller**. |
 | A picture looks shifted, mirrored or scrambled | Check the start corner, serpentine and panel settings in WLED's **2D Configuration**. If only **📡 Streamed** pictures are scrambled, tick **Use LED map** ("Respect LED maps") under WLED's **Config > Sync Interfaces > Realtime**; it's on by default. |
@@ -794,7 +798,7 @@ Pick **Remote access** in the menu.
 
 ## Sending feedback
 
-Ideas and bug reports are very welcome. [Open an issue on GitHub](https://github.com/MatWraps/WLED-Control-Panel/issues/new/choose) and include:
+Ideas and bug reports are very welcome. The quickest way: **🩺 Troubleshoot > Copy details for a bug report**, then **Report it on GitHub**. Or [open an issue on GitHub](https://github.com/MatWraps/WLED-Control-Panel/issues/new/choose) and include:
 
 - What you tried to do, and what happened.
 - Anything confusing, or that took more taps than it should.

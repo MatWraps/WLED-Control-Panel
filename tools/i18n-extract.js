@@ -190,7 +190,7 @@ function collect() {
   const SKIP_PUBLIC = new Set(['i18n.js', 'gif.js', 'mapdecode.js']);
   for (const f of fs.readdirSync(pub).filter(f => f.endsWith('.js') && !SKIP_PUBLIC.has(f)).sort()) fromJs(fs.readFileSync(path.join(pub, f), 'utf8'), set, false);
   // Server messages that reach the screen (health alerts, errors, theme names, ...).
-  const SKIP_LIB = new Set(['mqtt.js', 'analyser.js', 'matrixfx.js']);
+  const SKIP_LIB = new Set(['mqtt.js', 'analyser.js', 'matrixfx.js', 'report.js']); // report.js: bug reports stay English
   for (const f of fs.readdirSync(path.join(ROOT, 'lib')).filter(f => f.endsWith('.js') && !SKIP_LIB.has(f)).sort()) fromJs(fs.readFileSync(path.join(ROOT, 'lib', f), 'utf8'), set, true);
   return [...set].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }) || (a < b ? -1 : 1));
 }

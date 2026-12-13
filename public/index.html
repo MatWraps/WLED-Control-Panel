@@ -336,7 +336,7 @@
   <div id="schedView" class="sched-view hidden">
     <div class="sched-inner">
       <div class="sched-head"><button id="schedClose" class="icon-btn" aria-label="Back">&#8592;</button>
-        <div class="seg-toggle tools-tabs" id="toolsTabs"><button data-v="sched" class="active">⏰ Schedules</button><button data-v="perf">📈 Performance</button><button data-v="backup">🛟 Backups</button><button data-v="remote">🔒 Remote access</button><button data-v="ha">🔗 Home Assistant</button></div>
+        <div class="seg-toggle tools-tabs" id="toolsTabs"><button data-v="sched" class="active">⏰ Schedules</button><button data-v="perf">📈 Performance</button><button data-v="fix">🩺 Troubleshoot</button><button data-v="backup">🛟 Backups</button><button data-v="remote">🔒 Remote access</button><button data-v="ha">🔗 Home Assistant</button></div>
         <span class="grow"></span><span id="schedClock" class="hint"></span></div>
       <section id="tabSched">
         <div class="sched-title"><h2>Schedules</h2><span class="grow"></span><button id="schedNew" class="btn primary">+ New schedule</button></div>
@@ -347,9 +347,21 @@
         <div id="schedLog" class="hint"></div>
       </section>
       <section id="tabPerf" class="hidden">
-        <div class="sched-title"><h2>Performance</h2><span id="perfSummary" class="hint"></span><span class="grow"></span><button id="perfRefresh" class="btn ghost">↻ Refresh</button></div>
+        <div class="sched-title"><h2>Performance</h2><span id="perfSummary" class="hint"></span><span class="grow"></span><button id="perfFix" class="btn ghost" title="Plain-language help for what the Health screen found">🩺 Troubleshoot</button><button id="perfRefresh" class="btn ghost">↻ Refresh</button></div>
         <p class="hint">Live health of every controller, updated every few seconds. Charts cover up to the last hour while the panel is running.</p>
         <div id="perfList" class="perf-grid"></div>
+      </section>
+      <section id="tabFix" class="hidden">
+        <div class="sched-title"><h2>Troubleshoot</h2><span id="fixSummary" class="hint"></span><span class="grow"></span><button id="fixRefresh" class="btn ghost">↻ Check again</button></div>
+        <p class="hint">Plain-language checks of your controllers and schedules, with what to try next.</p>
+        <div id="fixList"></div>
+        <div class="card sched-card fix-report">
+          <h3>Reporting a problem</h3>
+          <p class="hint">Copies a summary of the panel, your controllers (board, WLED version, WiFi, memory, frame rate) and your schedules, to paste into a bug report. Network addresses, passwords and your location are never included.</p>
+          <label class="lrow"><input type="checkbox" id="fixNames"> <span>Include the names of my controllers and schedules</span></label>
+          <div class="fix-btns"><button id="fixCopy" class="btn primary">📋 Copy details for a bug report</button><a id="fixIssue" class="btn ghost" target="_blank" rel="noopener" href="https://github.com/MatWraps/WLED-Control-Panel/issues/new">Report it on GitHub</a></div>
+          <details class="fix-preview"><summary>Show what will be copied</summary><textarea id="fixText" readonly rows="12" spellcheck="false"></textarea></details>
+        </div>
       </section>
       <section id="tabBackup" class="hidden">
         <div class="sched-title"><h2>Backups</h2><span class="grow"></span><button id="bkImport" class="btn ghost">⇩ Import file</button><button id="bkNew" class="btn primary">+ Back up now</button></div>
