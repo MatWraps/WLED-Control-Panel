@@ -2,7 +2,8 @@
 // Plain canvas 2D with a tiny perspective camera, so it works offline with no 3D library.
 (() => {
   const $ = s => document.querySelector(s);
-  const FT = 1; // units are feet
+  const FT = 1; // saved units are always feet; public/units.js converts for display
+  const U = window.Units;
   // Common LED densities (LEDs per foot) so props can be sized to their real length.
   const DENSITIES = [
     ['Permanent / track lights (108 per 100 ft)', 1.08], ['C9 bulbs, 12 in apart', 1], ['Bullet pixels, 6 in apart', 2],
@@ -52,7 +53,7 @@
     const t = (y - rr.o.y) / rr.d.y;
     return t > 0 ? add(rr.o, mul(rr.d, t)) : null;
   }
-  const snapV = n => (L.snap ? Math.round(n * 2) / 2 : Math.round(n * 100) / 100);
+  const snapV = n => (L.snap ? U.snap(n) : Math.round(n * 100) / 100);
 
   // ---------- Data ----------
   const devices = () => (window.PanelApp?.S.devices || []);
@@ -640,8 +641,10 @@
     i.addEventListener('change', () => { onChange(Number(i.value) || 0); markDirty(); renderInspector(); });
     return i;
   };
+  // A length box: shows feet or meters, always saves feet.
+  const lenBox = (val, onChange, step = 0.5) => num(U.show(val), x => onChange(U.toFeet(x)), U.step(step));
   const row = (label, ...kids) => { const d = document.createElement('div'); d.className = 'lrow'; const s = document.createElement('span'); s.textContent = label; d.append(s, ...kids); return d; };
-  const xyz = (label, p) => row(label, num(p.x, x => { p.x = x; }), num(p.y, y => { p.y = Math.max(0, y); }), num(p.z, z => { p.z = z; }));
+  const xyz = (label, p) => row(label, lenBox(p.x, x => { p.x = x; }), lenBox(p.y, y => { p.y = Math.max(0, y); }), lenBox(p.z, z => { p.z = z; }));
 
   function eye(checked, title, onChange) {
     const c = document.createElement('input'); c.type = 'checkbox'; c.checked = checked; c.title = title; c.className = 'eye';
@@ -721,13 +724,14 @@
       steps.innerHTML = '<li><b>Size the house</b> below, or upload a photo of it. Rough is fine.</li><li><b>Drag each light</b> from the list onto the yard or photo, then stretch its ends to fit.</li><li>Press <b>▶ Big show</b> to see one effect flow across the whole house.</li>';
       box.append(
         fold('start', 'Getting started', true, hint('Set this up once. Day-to-day control happens on Home; this page is only needed for Big show, Create and Map lights.'), steps),
-        fold('move', 'How to move things', false, hint('<b>Turn the view:</b> drag empty space. <b>Zoom:</b> scroll or pinch. <b>Slide the view:</b> right-drag or Ctrl-drag.<br><b>Move a light:</b> tap it, then drag. Drag the white dots to move each end.<br><b>Lift it:</b> hold Shift or turn on ↕ Height.<br>Units are feet.', true)),
+        fold('move', 'How to move things', false, hint('<b>Turn the view:</b> drag empty space. <b>Zoom:</b> scroll or pinch. <b>Slide the view:</b> right-drag or Ctrl-drag.<br><b>Move a light:</b> tap it, then drag. Drag the white dots to move each end.<br><b>Lift it:</b> hold Shift or turn on ↕ Height.', true),
+          hint(U.metric ? 'Lengths are in meters. You can switch to feet in Look and feel.' : 'Lengths are in feet. You can switch to meters in Look and feel.')),
         fold('house', 'House and yard size', false,
           row('Show the house box', show),
-          row('House width / depth / wall height (ft)', num(hs.w, x => { hs.w = Math.max(4, x); }, 1), num(hs.d, x => { hs.d = Math.max(4, x); }, 1), num(hs.h, x => { hs.h = Math.max(4, x); }, 1)),
-          row('Roof rise (ft)', num(hs.roof, x => { hs.roof = Math.max(0, x); }, 1)),
-          row('House position X / Z', num(hs.x, x => { hs.x = x; }, 1), num(hs.z, x => { hs.z = x; }, 1)),
-          row('Yard width / depth (ft)', num(L.data.ground.w, x => { L.data.ground.w = Math.max(20, x); }, 5), num(L.data.ground.d, x => { L.data.ground.d = Math.max(20, x); }, 5))),
+          row(`House width / depth / wall height (${U.short})`, lenBox(hs.w, x => { hs.w = Math.max(4, x); }, 1), lenBox(hs.d, x => { hs.d = Math.max(4, x); }, 1), lenBox(hs.h, x => { hs.h = Math.max(4, x); }, 1)),
+          row(`Roof rise (${U.short})`, lenBox(hs.roof, x => { hs.roof = Math.max(0, x); }, 1)),
+          row('House position X / Z', lenBox(hs.x, x => { hs.x = x; }, 1), lenBox(hs.z, x => { hs.z = x; }, 1)),
+          row(`Yard width / depth (${U.short})`, lenBox(L.data.ground.w, x => { L.data.ground.w = Math.max(20, x); }, 5), lenBox(L.data.ground.d, x => { L.data.ground.d = Math.max(20, x); }, 5))),
         fold('photo', L.data.photo ? 'House photo' : 'House photo (optional)', false, photoControls()));
       return;
     }
@@ -740,7 +744,7 @@
       const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Where this controller box is mounted. Dashed lines show which props it drives.';
       const rb = document.createElement('button'); rb.className = 'btn ghost'; rb.textContent = 'Reset position';
       rb.onclick = () => { resetController(id); renderInspector(); };
-      box.append(h, p, xyz('X / Y / Z (ft)', c.pos), row('', rb));
+      box.append(h, p, xyz(`X / Y / Z (${U.short})`, c.pos), row('', rb));
       return;
     }
     const it = L.data.items.find(i => i.id === L.sel);
@@ -769,7 +773,7 @@
     act.append(open, find, dup);
     box.append(h, name, sub, act, row('Shape', shape));
     const realBox = box;
-    const pos = fold('pos', 'Exact position (feet)', false);
+    const pos = fold('pos', U.metric ? 'Exact position (meters)' : 'Exact position (feet)', false);
     if (it.shape === 'line' || it.shape === 'arc') {
       box = pos;
       box.append(hint('Most people just drag. Type numbers here only when you want it exact. Y is height off the ground.'));
@@ -788,14 +792,15 @@
       rect.title = 'Run it around a rectangle at this height, like a ceiling cove';
       rect.onclick = () => {
         const tot = pathLen(it) || 20;
-        const w = Number(prompt('Rectangle width (ft), side to side', Math.round(tot * 0.3))); if (!w) return;
-        const d = Number(prompt('Rectangle depth (ft), front to back', Math.max(1, Math.round(tot / 2 - w)))); if (!d) return;
+        const w0 = Math.round(tot * 0.3);
+        const w = U.toFeet(Number(prompt(`Rectangle width (${U.short}), side to side`, U.round(U.show(w0), 1)))); if (!w) return;
+        const d = U.toFeet(Number(prompt(`Rectangle depth (${U.short}), front to back`, U.round(U.show(Math.max(1, Math.round(tot / 2 - w))), 1)))); if (!d) return;
         makeRectangle(it, w, d);
         window.PanelApp.toast('Made a rectangle. Drag a corner, or set the LED type below to size it.');
       };
       const straight = document.createElement('button'); straight.className = 'btn ghost xs'; straight.textContent = 'Straighten';
       straight.onclick = () => { delete it.mid; markDirty(); renderInspector(); };
-      if (it.shape === 'arc') box.append(row('Arch height (ft)', num(it.height || 6, x => { it.height = x; })));
+      if (it.shape === 'arc') box.append(row(`Arch height (${U.short})`, lenBox(it.height || 6, x => { it.height = x; })));
       box.append(fold('size', 'Size to match the real thing', true, ...sizeControls(it, seg)));
       box.append(fold('bends', 'Corners and bends' + (it.mid?.length ? ` (${it.mid.length})` : ''), !!it.mid?.length,
         hint('For lights that turn a corner, like a roofline around the garage. Double-click the run to add a bend; double-click a yellow bend to remove it.'),
@@ -803,8 +808,8 @@
       box.append(pos);
     } else {
       pos.append(xyz(it.shape === 'tree' ? 'Base X/Y/Z' : 'Center X/Y/Z', it.c));
-      if (it.shape === 'tree') box.append(row('Height / radius', num(it.height, x => { it.height = Math.max(1, x); }), num(it.radius, x => { it.radius = Math.max(0.5, x); })), row('Strings', num(it.strings, x => { it.strings = Math.max(1, Math.round(x)); }, 1)));
-      if (it.shape === 'circle' || it.shape === 'star') box.append(row('Radius', num(it.radius, x => { it.radius = Math.max(0.2, x); })));
+      if (it.shape === 'tree') box.append(row(`Height / radius (${U.short})`, lenBox(it.height, x => { it.height = Math.max(1, x); }), lenBox(it.radius, x => { it.radius = Math.max(0.5, x); })), row('Strings', num(it.strings, x => { it.strings = Math.max(1, Math.round(x)); }, 1)));
+      if (it.shape === 'circle' || it.shape === 'star') box.append(row(`Radius (${U.short})`, lenBox(it.radius, x => { it.radius = Math.max(0.2, x); })));
       if (it.shape === 'circle') box.append(...sizeControls(it, seg));
       if (it.shape === 'mapped') {
         const sc = f => () => { it.pts = it.pts.map(q => (q ? [Math.round(q[0] * f * 100) / 100, Math.round(q[1] * f * 100) / 100] : q)); markDirty(); };
@@ -813,7 +818,7 @@
         const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = 'Placed by the camera mapper: each LED sits where the camera saw it. Move, turn or resize it as one piece. Map again to update it.';
         box.append(hint);
       }
-      if (it.shape === 'matrix') box.append(row('Width / height', num(it.width, x => { it.width = Math.max(0.5, x); }), num(it.height, x => { it.height = Math.max(0.5, x); })), row('Columns (0 = auto)', num(it.cols || 0, x => { it.cols = Math.max(0, Math.round(x)); }, 1)));
+      if (it.shape === 'matrix') box.append(row(`Width / height (${U.short})`, lenBox(it.width, x => { it.width = Math.max(0.5, x); }), lenBox(it.height, x => { it.height = Math.max(0.5, x); })), row('Columns (0 = auto)', num(it.cols || 0, x => { it.cols = Math.max(0, Math.round(x)); }, 1)));
       if (it.shape !== 'point') pos.append(row('Turn ° / spin ° / lay back °', num(((it.rotY || 0) * 180) / Math.PI, x => { it.rotY = (x * Math.PI) / 180; }, 15), ...(it.shape !== 'tree' ? [num(((it.roll || 0) * 180) / Math.PI, x => { it.roll = (x * Math.PI) / 180; }, 15), num(((it.tilt || 0) * 180) / Math.PI, x => { it.tilt = (x * Math.PI) / 180; }, 15)] : [])));
       if (it.shape === 'matrix') {
         const start = document.createElement('select');
@@ -856,7 +861,7 @@
       L.data.photo = { w: L.data.photo?.w || Math.round(hs.w * 1.3), x: hs.x, y: 0, z: hs.z + hs.d / 2, opacity: 0.9, rotY: 0, aspect: L.photoImg.naturalWidth / L.photoImg.naturalHeight };
       hs.show = false;
       markDirty(); setView('photo'); renderInspector();
-      window.PanelApp.toast('Photo added. Set its width in feet so props come out the right size, then drag props onto it.');
+      window.PanelApp.toast(U.metric ? 'Photo added. Set its width in meters so props come out the right size, then drag props onto it.' : 'Photo added. Set its width in feet so props come out the right size, then drag props onto it.');
     };
     const p = document.createElement('p'); p.className = 'hint';
     p.textContent = 'A straight-on daytime photo of the front works best. Set the photo width to the real width it shows (for example the width of the house plus some yard), then drag props from the list onto it.';
@@ -870,8 +875,8 @@
       const rm = document.createElement('button'); rm.className = 'btn danger'; rm.textContent = 'Remove photo';
       rm.onclick = async () => { await fetch('api/layout/photo', { method: 'DELETE' }); L.data.photo = null; L.photoImg = null; L.data.house.show = true; markDirty(); renderInspector(); };
       wrap.append(
-        row('Photo width (ft)', num(ph.w, x => { ph.w = Math.max(2, x); }, 1)),
-        row('Bottom-center X/Y/Z', num(ph.x, x => { ph.x = x; }), num(ph.y, x => { ph.y = x; }), num(ph.z, x => { ph.z = x; })),
+        row(`Photo width (${U.short})`, lenBox(ph.w, x => { ph.w = Math.max(2, x); }, 1)),
+        row('Bottom-center X/Y/Z', lenBox(ph.x, x => { ph.x = x; }), lenBox(ph.y, x => { ph.y = x; }), lenBox(ph.z, x => { ph.z = x; })),
         row('Rotation °', num(((ph.rotY || 0) * 180) / Math.PI, x => { ph.rotY = (x * Math.PI) / 180; }, 15)),
         row('See-through', op), row('', line, rm));
     }
@@ -901,19 +906,19 @@
       else it.radius = len / (2 * Math.PI);
       markDirty(); renderInspector();
     };
-    const len = curLen();
-    const lenIn = num(len, x => setLen(x), 0.5);
-    lenIn.onchange = () => setLen(Number(lenIn.value) || len);
-    const perFt = n && len ? n / len : 0;
-    const dens = num(perFt, x => { if (x > 0 && n) setLen(n / x); }, 0.1);
-    dens.onchange = () => { const x = Number(dens.value); if (x > 0 && n) setLen(n / x); };
+    const cur = curLen();
+    const lenIn = lenBox(cur, x => setLen(x), 0.5);
+    lenIn.onchange = () => setLen(U.toFeet(Number(lenIn.value)) || cur);
+    const perFt = n && cur ? n / cur : 0;
+    const dens = num(U.perShow(perFt), x => { if (x > 0 && n) setLen(n / U.perToFeet(x)); }, 0.1);
+    dens.onchange = () => { const x = U.perToFeet(Number(dens.value)); if (x > 0 && n) setLen(n / x); };
     const preset = document.createElement('select');
     preset.append(new Option('LED type preset...', ''));
-    DENSITIES.forEach(([lab, d]) => preset.append(new Option(`${lab}${n ? ` = ${(n / d).toFixed(1)} ft` : ''}`, d)));
+    DENSITIES.forEach(([lab, d]) => preset.append(new Option(`${lab}${n ? ` = ${U.fmt(n / d)}` : ''}`, d)));
     preset.onchange = () => { if (preset.value && n) setLen(n / Number(preset.value)); };
-    out.push(row(it.shape === 'circle' ? 'Around (ft)' : 'Length (ft)', lenIn), row('LEDs per ft', dens), row('Size from', preset));
+    out.push(row(it.shape === 'circle' ? `Around (${U.short})` : `Length (${U.short})`, lenIn), row(U.metric ? 'LEDs per meter' : 'LEDs per ft', dens), row('Size from', preset));
     const tip = document.createElement('p'); tip.className = 'hint';
-    tip.textContent = `${n || '?'} LEDs over ${len.toFixed(1)} ft${it.mid?.length ? ` (${it.mid.length + 1} straight stretches)` : ''}. Drag the end handles to stretch or shrink it, or pick the LED type to size it exactly.${it.mid?.length ? ' Bends keep their shape when resized.' : ''}`;
+    tip.textContent = `${n || '?'} LEDs over ${U.fmt(cur)}${it.mid?.length ? ` (${it.mid.length + 1} straight stretches)` : ''}. Drag the end handles to stretch or shrink it, or pick the LED type to size it exactly.${it.mid?.length ? ' Bends keep their shape when resized.' : ''}`;
     out.push(tip);
     return out;
   }
@@ -1037,6 +1042,9 @@
     document.addEventListener('click', e => { if (!more.contains(e.target) || e.target.closest('button')) more.classList.add('hidden'); });
     $('#lvPhoto').addEventListener('click', () => (L.data.photo ? setView('photo') : (L.sel = null, renderInspector(), window.PanelApp.toast('Upload a house photo in the panel on the right first'))));
     $('#lvSnap').addEventListener('change', e => { L.snap = e.target.checked; });
+    const snapTxt = () => { const t = $('#lvSnapTxt'); if (t) t.textContent = U.metric ? 'Snap moves to 10 cm' : 'Snap moves to ½ ft'; };
+    snapTxt();
+    window.addEventListener('unitschange', () => { snapTxt(); if (L.open) renderInspector(); });
     $('#lvLabels').addEventListener('change', e => { L.labels = e.target.checked; });
     $('#lvData').addEventListener('change', e => { L.showData = e.target.checked; });
     $('#lvHeight').addEventListener('click', e => { L.heightMode = !L.heightMode; e.currentTarget.classList.toggle('primary', L.heightMode); });

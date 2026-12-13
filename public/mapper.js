@@ -291,8 +291,11 @@
     });
     const L = window.PanelLayout?._L?.data;
     const hs = L?.house || { w: 44 };
-    const span = el('input', { type: 'number', class: 'num', min: 2, max: 400, value: prefs().span || hs.w || 44 });
-    const lowest = el('input', { type: 'number', class: 'num', min: 0, max: 100, step: 0.5, value: prefs().lowest ?? 0 });
+    // Saved in feet; shown in the unit picked in Look and feel.
+    const U = window.Units;
+    const span = el('input', { type: 'number', class: 'num', min: U.round(U.show(2), 1), max: U.round(U.show(400)), step: U.step(1), value: U.round(U.show(prefs().span || hs.w || 44), 2) });
+    const lowest = el('input', { type: 'number', class: 'num', min: 0, max: U.round(U.show(100)), step: U.step(0.5), value: U.round(U.show(prefs().lowest ?? 0), 2) });
+    const spanFt = () => U.toFeet(Number(span.value)), lowestFt = () => U.toFeet(Number(lowest.value));
     const usePhoto = el('input', { type: 'checkbox', checked: !!photo });
     const anyFound = r.stats.some(st => st.found >= 2);
     const weak = r.stats.some((st, di) => st.found / s.devices[di].count < 0.6);
@@ -308,14 +311,14 @@
           el('li', {}, 'You can still save now and map again later; saving again just updates the same lights.'))) : null,
       el('b', {}, 'Tell it the real size'),
       el('p', { class: 'hint' }, 'The camera knows where lights are, but not how big your house is. A rough guess is fine; you can resize afterwards in My house.'),
-      el('div', { class: 'lrow' }, el('span', {}, 'The lights span about (ft wide, from the leftmost to the rightmost light)'), span),
-      el('div', { class: 'lrow' }, el('span', {}, 'Lowest light is (ft off the ground, e.g. 0 for lights along the path)'), lowest),
+      el('div', { class: 'lrow' }, el('span', {}, U.metric ? 'The lights span about (m wide, from the leftmost to the rightmost light)' : 'The lights span about (ft wide, from the leftmost to the rightmost light)'), span),
+      el('div', { class: 'lrow' }, el('span', {}, U.metric ? 'Lowest light is (m off the ground, e.g. 0 for lights along the path)' : 'Lowest light is (ft off the ground, e.g. 0 for lights along the path)'), lowest),
       photo ? el('label', { class: 'chk' }, usePhoto, ' Use this picture as the house photo in Layout') : null,
       el('div', { class: 'dlg-actions' },
         el('button', { class: 'btn ghost', onclick: async () => { M.cancel = false; open(); } }, 'Start over'),
         el('button', { class: 'btn primary', disabled: !anyFound, onclick: async e => {
           e.target.disabled = true;
-          savePrefs({ span: Number(span.value), lowest: Number(lowest.value) });
+          savePrefs({ span: spanFt(), lowest: lowestFt() });
           try {
             if (usePhoto.checked && photo) {
               const blob = await new Promise(res => photo.toBlob(res, 'image/jpeg', 0.85));
@@ -325,7 +328,7 @@
             const k = photo ? photo.width / w : 1; // points are in decode pixels; the photo may be bigger
             const out = await api('mapper/apply', 'POST', {
               points: r.points.map(p => (p ? [Math.round(p[0] * k * 10) / 10, Math.round(p[1] * k * 10) / 10] : null)),
-              imgW: photo ? photo.width : w, imgH: photo ? photo.height : h, span: Number(span.value), lowest: Number(lowest.value), photo: usePhoto.checked && !!photo, devices: s.devices,
+              imgW: photo ? photo.width : w, imgH: photo ? photo.height : h, span: spanFt(), lowest: lowestFt(), photo: usePhoto.checked && !!photo, devices: s.devices,
             });
             await close();
             toast(`Saved: ${out.ledsPlaced} LEDs placed in ${out.made + out.updated} props`);

@@ -8,6 +8,7 @@
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
   <script src="i18n.js"></script>
+  <script src="units.js"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -230,6 +231,13 @@
       <label class="field">Language
         <select id="langSel"><option value="auto">Automatic (same as this device)</option></select>
       </label>
+      <label class="field">Lengths
+        <select id="unitSel">
+          <option value="auto">Automatic (follows the language)</option>
+          <option value="ft">Feet (ft)</option>
+          <option value="m">Meters (m)</option>
+        </select>
+      </label>
       <label class="field">Theme<select id="themeSel"></select></label>
       <label class="field">Light or dark
         <select id="modeSel">
@@ -270,7 +278,7 @@
         <div id="lvMoreMenu" class="pop-menu hidden">
           <button id="lvHome" class="pop-item" title="Go to your default view">⌂ Go to my saved view</button>
           <button id="lvSetHome" class="pop-item" title="Save the current view as the default">📌 Save this view as default</button>
-          <label class="chk pop-item"><input type="checkbox" id="lvSnap" checked> Snap moves to ½ ft</label>
+          <label class="chk pop-item"><input type="checkbox" id="lvSnap" checked> <span id="lvSnapTxt">Snap moves to ½ ft</span></label>
           <label class="chk pop-item"><input type="checkbox" id="lvLabels" checked> Show names</label>
           <label class="chk pop-item" title="Show where data enters every prop"><input type="checkbox" id="lvData"> Show where data enters (green arrows)</label>
         </div>

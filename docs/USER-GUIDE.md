@@ -161,7 +161,7 @@ At the top right of every page:
 
 - **?** opens the help guide (see below).
 
-The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to open **Look and feel**, where you can pick the **Language**, choose a different look, force light or dark, or turn the moving background off. These are saved per device, so your phone and PC can differ.
+The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to open **Look and feel**, where you can pick the **Language**, choose **Lengths** in feet or meters (it follows the language unless you pick one), choose a different look, force light or dark, or turn the moving background off. These are saved per device, so your phone and PC can differ.
 
 ![Look and feel, with the Language setting](guide/language.jpg)
 
@@ -454,7 +454,7 @@ The first time you open it, the panel places every controller and segment in the
 
 - **Drag empty space** to orbit. **Scroll or pinch** to zoom. **Right-drag** (or Ctrl-drag) to pan.
 - **3D / Top / Front / Photo** switch the view. **Fit** shows everything.
-- The **View ▾** menu has **Go to my saved view**, **Save this view as default**, snapping moves to ½ ft, showing names, and showing where data enters (green arrows).
+- The **View ▾** menu has **Go to my saved view**, **Save this view as default**, snapping moves to ½ ft (10 cm in meters), showing names, and showing where data enters (green arrows).
 - **Hide panel ⇥** gives the 3D view the full screen. You can also drag the panel's edge to resize it.
 
 ### Placing lights
@@ -469,13 +469,13 @@ Every **segment** is its own light in the list, so a roofline split into two seg
 More options for a selected light:
 
 - **Bend points:** a run can follow corners. Add bend points, or double-click the run. There's also a closed **rectangle** shape for window frames or a ceiling cove.
-- **Real sizes:** type a length in feet and LEDs per foot, or pick a preset (permanent lights 108 per 100 ft, C9 at 12 in, bullet pixels at 3/4/6 in, strips at 30/60/96/144 per meter).
+- **Real sizes:** type a length and LEDs per foot (or per meter if you chose meters in Look and feel), or pick a preset (permanent lights 108 per 100 ft, C9 at 12 in, bullet pixels at 3/4/6 in, strips at 30/60/96/144 per meter).
 - **Where data enters:** turn on the green arrows in **View ▾** to see where data enters each light. Flip it if your strip is wired from the other end. For a matrix, set the start corner and wiring direction.
 - **Turning:** drag the yellow knobs, or use the 90° buttons, to turn a light or stand it up and lay it down. Flat pieces can also be laid back, like a panel on a ceiling.
 - **↺** next to any light or controller puts it back in the yard if you lose it.
 - **Tick boxes** in the list show or hide lights in the view. **Show all** and **Hide all** do every one. Hidden lights keep working.
 
-**House and yard size** and **House photo (optional)** are in the panel on the right. For the photo, a straight-on daytime picture of the front works best. Set the photo's real width in feet, switch to **Photo** view, and drag lights onto it.
+**House and yard size** and **House photo (optional)** are in the panel on the right. For the photo, a straight-on daytime picture of the front works best. Set the photo's real width (in feet or meters), switch to **Photo** view, and drag lights onto it.
 
 My house is saved on the panel, so every phone and PC sees the same layout.
 
@@ -637,7 +637,7 @@ The video stays on your device. Only the light positions are sent to the panel.
 
 ### 3. Check and save
 
-The panel shows what it found. Colored dots are LEDs the camera saw, and faint dots were filled in between them. Set **how wide the lights span** (in feet) and **how high the lowest light is** off the ground so the sizes come out right, then save. Your lights appear in My house as **Camera mapped** pieces, and you can use the picture as your house photo.
+The panel shows what it found. Colored dots are LEDs the camera saw, and faint dots were filled in between them. Set **how wide the lights span** (in feet or meters) and **how high the lowest light is** off the ground so the sizes come out right, then save. Your lights appear in My house as **Camera mapped** pieces, and you can use the picture as your house photo.
 
 ---
 
