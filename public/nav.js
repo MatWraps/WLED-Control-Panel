@@ -48,13 +48,23 @@
   const scenesOpen = () => visible($('#scenesView'));
   const settingsOpen = () => visible($('#settingsView'));
 
+  // A tools page opened from Settings (Backups, Remote access...) sends its back arrow to Settings, not Home.
+  let backTo = null, leaving = false;
+  function toolsClosed(back) {
+    const from = backTo; backTo = null;
+    // Only the back arrow and Escape go back. Deferred so the Escape press that closed the tools page does not also close Settings.
+    if (back && from === 'settings' && !leaving) setTimeout(() => { window.PanelSettings?.open(); refresh(); }, 0);
+  }
   async function closeOverlays({ keepLayout = false } = {}) {
-    if (sheetOpen()) click('#sheetClose');
-    if (toolsOpen()) click('#schedClose');
-    if (scenesOpen()) window.PanelScenes?.close();
-    if (settingsOpen()) window.PanelSettings?.close();
-    if (!keepLayout && layoutOpen()) click('#layoutClose');
-    document.querySelectorAll('dialog[open]').forEach(d => { if (d.id !== 'helpDlg') d.close?.(); });
+    leaving = true;
+    try {
+      if (sheetOpen()) click('#sheetClose');
+      if (toolsOpen()) click('#schedClose');
+      if (scenesOpen()) window.PanelScenes?.close();
+      if (settingsOpen()) window.PanelSettings?.close();
+      if (!keepLayout && layoutOpen()) click('#layoutClose');
+      document.querySelectorAll('dialog[open]').forEach(d => { if (d.id !== 'helpDlg') d.close?.(); });
+    } finally { leaving = false; }
   }
   async function ensureLayout() {
     await closeOverlays({ keepLayout: true });
@@ -247,6 +257,10 @@
     setInterval(refresh, 500);
     addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('nav-drawer'); });
   }
-  window.PanelNav = { go: k => ACTIONS[k]?.().then(refresh), current };
+  window.PanelNav = {
+    go: (k, { from } = {}) => ACTIONS[k]?.().then(() => { backTo = from === 'settings' && toolsOpen() ? 'settings' : null; refresh(); }),
+    current,
+    toolsClosed,
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

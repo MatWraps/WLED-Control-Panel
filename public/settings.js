@@ -37,7 +37,7 @@
     } catch { toast('Could not save that setting', true); }
   }
 
-  const go = key => () => window.PanelNav?.go(key);
+  const go = key => () => window.PanelNav?.go(key, { from: 'settings' });
   function link(ic, label, why, onclick, cls) {
     return el('button', { type: 'button', class: 'set-link' + (cls ? ' ' + cls : ''), onclick },
       el('span', { class: 'set-ic' }, ic), el('span', {}, el('b', {}, label), el('small', {}, why)), el('span', { class: 'set-go' }, '›'));
