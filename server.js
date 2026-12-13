@@ -363,6 +363,7 @@ async function api(req, res, parts) {
         return send(res, 200, b.save ? scenes.save({ ...draft, ...(b.name ? { name: b.name } : {}), icon: b.icon }) : draft);
       }
       if (id === 'sync-wled' && method === 'POST') return send(res, 200, { ...(await scenes.syncWled()), ...scenes.all() });
+      if (id === 'wled-unhide' && method === 'POST') { const back = scenes.unhideWled(); return send(res, 200, { back, ...(await scenes.syncWled()), ...scenes.all() }); }
       if (id === 'order' && method === 'PUT') return send(res, 200, scenes.reorder((await readBody(req)).ids || []));
       if (id === 'skip' && method === 'POST') return send(res, 200, await scenes.skip());
       if (id === 'stop' && method === 'POST') { scenes.interrupted(); return send(res, 200, scenes.all()); }

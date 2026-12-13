@@ -305,7 +305,12 @@ function start(i, port, opts = {}) {
         // Like WLED: which protocol is streaming and who sends it (an empty string when nothing is).
         lm: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lm || 'E1.31' : '', lip: dev.realtime && Date.now() < dev.realtime.until ? dev.realtime.lip || '' : '' };
     };
-    if (url === '/presets.json' && req.method === 'GET') return json(dev.presets);
+    if (url === '/presets.json' && req.method === 'GET') {
+      // Tests can make it act like real trouble: dev.presetsStatus (503 busy / 404 never saved) or dev.presetsRaw (damaged file).
+      if (dev.presetsStatus) { res.writeHead(dev.presetsStatus, { 'Content-Type': 'text/html' }); return res.end('<html>error</html>'); }
+      if (dev.presetsRaw != null) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(dev.presetsRaw); }
+      return json(dev.presets);
+    }
     if (url === '/upload' && req.method === 'POST') {
       // Minimal multipart parse: one file part. presets.json replaces presets; cfg.json applies and "reboots".
       const chunks = [];
