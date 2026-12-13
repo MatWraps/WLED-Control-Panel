@@ -85,6 +85,8 @@ function makeMatrix(i, port) {
 function applyState(dev, patch) {
   const s = dev.state;
   for (const k of ['on', 'bri', 'transition', 'ps', 'mainseg']) if (patch[k] !== undefined) s[k] = patch[k] === 't' ? !s[k] : patch[k];
+  // Running a preset applies what it saved, like WLED (a preset saved with segment bounds can delete segments).
+  if (patch.ps !== undefined && dev.presets?.[patch.ps] && !dev.presets[patch.ps].playlist) { const { n, ql, ...saved } = dev.presets[patch.ps]; applyState(dev, saved); }
   if (patch.udpn) { const { nn, ...u } = patch.udpn; Object.assign(s.udpn, u); } // nn applies to this call only
   if (patch.tb !== undefined) { dev.timebase = Number(patch.tb) - Date.now(); dev.tbCount = (dev.tbCount || 0) + 1; } // effect clock, like WLED
   if (patch.live === false) dev.realtime = null; // leave realtime mode right away

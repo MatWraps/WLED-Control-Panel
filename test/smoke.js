@@ -954,6 +954,28 @@ const call = async (p, method = 'GET', body) => {
       assert.ok((await call(`scenes/${cc.id}`)).body.wled.edited, 'edited scene kept when the preset goes away');
       delete fakes[0].dev.presets[7]; delete fakes[0].dev.presets[8]; delete fakes[1].dev.presets[9];
     }
+    // A WLED preset scene never runs the same number on a controller that doesn't have that preset: there it is a
+    // different preset, and one saved with segment bounds deletes segments ({stop:0}) - "lost segments" mid-run.
+    {
+      fakes[0].dev.presets[12] = { n: 'Garage blue', on: true, seg: [{ id: 0, col: [[0, 0, 255]] }] };
+      const segsBefore = fakes[1].dev.state.seg.length;
+      fakes[1].dev.presets[12] = { n: 'Old one-segment layout', on: true, seg: [{ id: 0, start: 0, stop: fakes[1].dev.info.leds.count }, ...fakes[1].dev.state.seg.filter(x => x.id > 0).map(x => ({ id: x.id, stop: 0 }))] };
+      if (segsBefore < 2) await call(`devices/${ids[1]}/state`, 'POST', { seg: [{ id: 0, stop: 20 }, { id: 1, start: 20, stop: 40, on: true }] });
+      const nSeg = fakes[1].dev.state.seg.length;
+      assert.ok(nSeg >= 2, 'test controller has 2+ segments');
+      await call('scenes/sync-wled', 'POST', {});
+      const gb = (await call('scenes')).body.scenes.find(x => x.name === 'Garage blue');
+      assert.deepStrictEqual(gb.targets.devices, [ids[0]]);
+      const sch = (await call('schedules', 'POST', { name: 'Garage at night', start: { type: 'time', time: '04:10' }, targets: { all: true }, action: { type: 'scene', sceneId: gb.id } })).body;
+      fakes[1].dev.state.ps = -1;
+      const run = (await call(`schedules/${sch.id}/run`, 'POST', {})).body;
+      assert.ok(run.ok, JSON.stringify(run));
+      assert.strictEqual(fakes[0].dev.state.ps, 12);
+      assert.strictEqual(fakes[1].dev.state.ps, -1, 'not sent a preset it does not have');
+      assert.strictEqual(fakes[1].dev.state.seg.length, nSeg, 'segments kept');
+      await call('schedules/' + sch.id, 'DELETE'); await call('scenes/' + gb.id, 'DELETE');
+      delete fakes[0].dev.presets[12]; delete fakes[1].dev.presets[12];
+    }
 
     // Off scene, sharing, first-run guide
     const off = (await call('scenes', 'POST', { name: 'All off', look: { kind: 'off' } })).body;

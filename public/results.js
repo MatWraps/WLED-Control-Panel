@@ -34,11 +34,12 @@
 
   function render() {
     const c = card;
-    const ok = c.results.filter(r => r.ok && !r.waiting), waiting = c.results.filter(r => r.waiting), bad = failedOf(c.results);
+    const ok = c.results.filter(r => r.ok && !r.waiting && !r.skipped), skipped = c.results.filter(r => r.skipped), waiting = c.results.filter(r => r.waiting), bad = failedOf(c.results);
     const summary = [
       ok.length ? el('span', { class: 'rs-ok' }, `✓ ${ok.length} changed`) : null,
       bad.length ? el('span', { class: 'rs-bad' }, `✕ ${bad.length} didn't change`) : null,
       waiting.length ? el('span', { class: 'rs-wait' }, `⏸ ${waiting.length} waiting for another app`) : null,
+      skipped.length ? el('span', { class: 'rs-wait', title: skipped[0].note || '' }, `– ${skipped.length} left alone (no such WLED preset)`) : null,
     ];
     const node = el('div', { class: 'rs-card', role: 'alert', 'aria-live': 'assertive' },
       el('div', { class: 'rs-head' },
