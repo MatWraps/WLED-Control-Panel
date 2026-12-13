@@ -236,6 +236,19 @@ function groupCard(g) {
     briSlider(avgBri, bri => throttled('gbri' + g.id, () => setGroup(g.id, { bri, on: true }))));
 }
 
+// Some controllers changed and some didn't: say which, and let "Retry failed" send the same change to just those.
+function report(key, title, results, state) {
+  window.PanelResults?.show({
+    key, title, results,
+    retry: async ids => {
+      const { results: again } = await api('bulk/state', { method: 'POST', body: { ids, state } });
+      again.filter(r => r.ok).forEach(r => S.states.set(r.id, r.state));
+      if (!S.cur) renderHome();
+      return again;
+    },
+  });
+}
+
 async function setDevice(id, patch) {
   try {
     const st = await api(`devices/${id}/state`, { method: 'POST', body: patch });
@@ -248,9 +261,9 @@ async function setDevice(id, patch) {
 async function setGroup(id, patch) {
   try {
     const { results } = await api(`groups/${id}/state`, { method: 'POST', body: patch });
-    const failed = results.filter(r => !r.ok);
     results.filter(r => r.ok).forEach(r => S.states.set(r.id, r.state));
-    if (failed.length) toast(`${failed.length} controller(s) did not respond`, true);
+    const g = S.groups.find(x => x.id === id);
+    report('group:' + id, `${g?.name || 'Group'}: not every controller changed`, results, patch);
     if (S.cur?.type === 'group' && S.cur.id === id) {
       const first = results.find(r => r.ok);
       if (first) { S.cur.full.state = first.state; renderSheetState(); }
@@ -551,7 +564,8 @@ async function nativeSync(enabled) {
     const { results } = await api(`groups/${g.id}/native-sync`, { method: 'POST', body: { leader: $('#syncLeader').value, enabled } });
     g.nativeSync = enabled ? { leader: $('#syncLeader').value } : null;
     const bad = results.filter(r => !r.ok).length;
-    toast(bad ? `${bad} controller(s) did not accept the sync setting` : enabled ? 'Native sync on' : 'Native sync off', !!bad);
+    if (bad) window.PanelResults?.show({ key: 'nsync', title: "Native sync: some controllers didn't take the setting", results });
+    else toast(enabled ? 'Native sync on' : 'Native sync off');
     renderGroupTab(g);
   } catch (e) { toast(e.message, true); }
 }
@@ -671,12 +685,26 @@ async function scan() {
     let s = st;
     while (s.running) { await new Promise(r => setTimeout(r, 1500)); s = await api('scan'); }
     await loadAll();
-    toast(s.error ? `Scan error: ${s.error}` : `Scan done: found ${s.found} device(s)`, !!s.error);
+    scanReport(s);
   } catch (e) { toast(e.message, true); }
   bar.classList.add('hidden');
   $('#btnScan').disabled = false;
 }
 $('#btnScan').addEventListener('click', scan);
+
+// After a scan: new controllers, and the ones the panel knew that didn't answer (with "Retry failed").
+function scanReport(s) {
+  if (s.error) return toast(`Scan error: ${s.error}`, true);
+  const added = s.added?.length ? ` · ${s.added.length} new` : '';
+  const missing = s.missing || [];
+  if (!missing.length) return toast(`Scan done: found ${s.found} device(s)` + added);
+  window.PanelResults?.show({
+    key: 'scan', title: `Scan done: ${missing.length} controller(s) didn't answer`,
+    results: missing,
+    failText: 'These were found before. Check their power and Wi-Fi. If one has a new address, add it again by IP.',
+    retry: async ids => { const r = await api('devices/recheck', { method: 'POST', body: { ids } }); await loadAll(); return r.results; },
+  });
+}
 
 // ---------- Live refresh ----------
 setInterval(async () => {
@@ -1100,7 +1128,8 @@ async function groupAudio(enabled) {
     const { results } = await api(`groups/${g.id}/audio`, { method: 'POST', body: { master, enabled, port: Number($('#audioPort').value) || 11988 } });
     g.audioSync = enabled ? { master, port: Number($('#audioPort').value) || 11988 } : null;
     const bad = results.filter(r => !r.ok);
-    toast(bad.length ? `${bad.length} controller(s) did not accept the audio setting` : enabled ? 'Audio sync on' : 'Audio sync off', !!bad.length);
+    if (bad.length) window.PanelResults?.show({ key: 'async', title: "Audio sync: some controllers didn't take the setting", results });
+    else toast(enabled ? 'Audio sync on' : 'Audio sync off');
     setTimeout(loadGroupAudio, 1500); // give controllers a moment to join the multicast group
   } catch (e) { toast(e.message, true); }
 }
@@ -1143,8 +1172,7 @@ async function bulk(ids, state) {
   try {
     const { results } = await api('bulk/state', { method: 'POST', body: { ids, state } });
     results.filter(r => r.ok).forEach(r => S.states.set(r.id, r.state));
-    const bad = results.filter(r => !r.ok).length;
-    if (bad) toast(`${bad} controller(s) did not respond`, true);
+    report('bulk', 'Not every controller changed', results, state);
     if (!S.cur) renderHome();
   } catch (e) { toast(e.message, true); }
 }
@@ -1221,7 +1249,7 @@ $('#selGroup').addEventListener('click', async () => {
 
 // ---------- Hooks for the layout view ----------
 window.PanelApp = {
-  S, Live, loadAll, refreshDrive, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
+  S, Live, loadAll, refreshDrive, scanReport, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
   selectSegment(segId) { if (!S.cur) return; S.cur.seg = segId; renderSheetState(); },
 };
 $('#btnLayout').addEventListener('click', () => window.PanelLayout.open());

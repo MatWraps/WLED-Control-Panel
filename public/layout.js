@@ -1205,7 +1205,7 @@
     $('#showMaster').addEventListener('change', () => SH.status?.running && start());
     const start = async () => {
       if (L.dirty) await save();
-      try { renderShowStatus(await showCall('/start', showVal())); } catch (e) { window.PanelApp.toast(e.message, true); }
+      try { const r = await showCall('/start', showVal()); renderShowStatus(r); window.PanelResults?.showStarted(r); } catch (e) { window.PanelApp.toast(e.message, true); }
     };
     $('#showStart').addEventListener('click', start);
     const stop = async () => { const r = await showCall('/stop', {}); SH.lastStopNative = !!r.native; renderShowStatus(await showCall('')); };

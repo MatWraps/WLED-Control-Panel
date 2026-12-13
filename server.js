@@ -26,6 +26,7 @@ const matrix = require('./lib/matrix');
 const hass = require('./lib/hass');
 const scenes = require('./lib/scenes');
 const updater = require('./lib/updater');
+const results = require('./lib/results');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -86,9 +87,15 @@ async function runScan(opts = {}) {
   scanState = { running: true, lastRun: Date.now(), found: 0, error: null };
   try {
     const envSubnets = (process.env.WLED_SCAN_SUBNETS || '').split(',').map(s => s.trim()).filter(Boolean);
+    const before = store.get().devices.map(d => d.id);
     const devices = await discover({ subnets: opts.subnets || envSubnets, skipSweep: opts.skipSweep });
-    devices.forEach(d => store.upsertDevice(d));
+    const seen = new Set(devices.map(d => store.upsertDevice(d).id));
     scanState.found = devices.length;
+    scanState.added = store.get().devices.filter(d => seen.has(d.id) && !before.includes(d.id)).map(d => ({ id: d.id, name: d.name }));
+    // Controllers the panel already knew that the scan didn't find: check them at their saved address before
+    // calling them missing (mDNS can be slow, and a controller on another subnet isn't swept).
+    const rest = await recheck(before.filter(id => !seen.has(id)));
+    scanState.missing = rest.filter(r => !r.ok);
     try { scanState.presets = await scenes.syncWled(); } catch { /* best effort */ } // presets saved in the WLED app become scenes
   } catch (e) {
     scanState.error = e.message;
@@ -98,9 +105,26 @@ async function runScan(opts = {}) {
   return scanState;
 }
 
+// Ask controllers at their saved address whether they're there. Used after a scan and by "Retry failed".
+async function recheck(ids) {
+  return results.named(await Promise.all(ids.map(async id => {
+    const dev = store.getDevice(id);
+    if (!dev) return { id, ok: false, error: 'not in the panel any more' };
+    try {
+      const info = await wled.request(dev.ip, '/json/info', { timeout: 2500, retries: 1 });
+      if (!info || !info.leds) throw new Error('not a WLED controller');
+      Object.assign(dev, { online: true, lastSeen: Date.now() });
+      return { id, ok: true, ip: dev.ip };
+    } catch (e) {
+      dev.online = false;
+      return { id, ok: false, ip: dev.ip, error: e.message };
+    }
+  })));
+}
+
 /** Apply a state to every member of a group in parallel. Effect/palette names are resolved per device. */
 async function applyToDevices(ids, state) {
-  const results = await Promise.all(ids.map(async id => {
+  const out = await Promise.all(ids.map(async id => {
     const dev = store.getDevice(id);
     if (!dev) return { id, ok: false, error: 'unknown device' };
     try {
@@ -113,7 +137,7 @@ async function applyToDevices(ids, state) {
       return { id, ok: false, error: e.message };
     }
   }));
-  return results;
+  return results.named(out);
 }
 
 // A `seg` object without an id means "every segment on the device". WLED itself only applies that to
@@ -208,6 +232,11 @@ async function api(req, res, parts) {
       scenes.syncWled({ deviceIds: [added.id] }).catch(() => {}); // its WLED presets become scenes
       return send(res, 200, added);
     }
+    if (id === 'recheck' && method === 'POST') { // "Retry failed" after a scan: are these controllers there now?
+      const r = await recheck(((await readBody(req)).ids || []).filter(x => store.getDevice(x)));
+      store.save();
+      return send(res, 200, { results: r });
+    }
     const dev = id && store.getDevice(id);
     if (!dev) return send(res, 404, { error: 'device not found' });
     if (!sub && method === 'DELETE') { store.removeDevice(id); return send(res, 200, { ok: true }); }
@@ -297,9 +326,10 @@ async function api(req, res, parts) {
     try {
       if (!id && method === 'GET') return send(res, 200, show.status());
       if (['start', 'stop', 'playlist'].includes(id)) scenes.interrupted(); // started or stopped by hand: a scene playlist steps aside
-      if (id === 'start' && method === 'POST') { const b = await readBody(req); if (mapper.status().active) mapper.stop(); return send(res, 200, await show.start(b)); }
+      if (id === 'start' && method === 'POST') { const b = await readBody(req); if (mapper.status().active) mapper.stop(); const st = await show.start(b); return send(res, 200, { ...st, results: results.named(st.results) }); }
       if (id === 'update' && method === 'POST') return send(res, 200, await show.update(await readBody(req)));
       if (id === 'stop' && method === 'POST') return send(res, 200, show.stop());
+      if (id === 'retry' && method === 'POST') { const r = results.named(await show.retry((await readBody(req)).ids || [])); return send(res, 200, { ...show.status(), results: r }); }
       if (id === 'resync' && method === 'POST') { await show.syncTimebase(); return send(res, 200, show.status()); }
       if (id === 'playlist' && method === 'POST') {
         const { playlistId } = await readBody(req);
@@ -330,7 +360,12 @@ async function api(req, res, parts) {
       if (!sub && method === 'GET') return send(res, 200, { ...sc, runs: scenes.runsAs(sc) });
       if (!sub && method === 'PUT') return send(res, 200, scenes.save(await readBody(req), id));
       if (!sub && method === 'DELETE') { scenes.remove(id); return send(res, 200, { ok: true }); }
-      if (sub === 'activate' && method === 'POST') { if (mapper.status().active) mapper.stop(); return send(res, 200, await scenes.activate(id)); }
+      if (sub === 'activate' && method === 'POST') {
+        const b = await readBody(req);
+        if (Array.isArray(b.retry)) return send(res, 200, await scenes.activate(id, { retry: b.retry.filter(x => store.getDevice(x)) })); // only the ones that failed
+        if (mapper.status().active) mapper.stop();
+        return send(res, 200, await scenes.activate(id));
+      }
       if (sub === 'off' && method === 'POST') return send(res, 200, await scenes.deactivate(id));
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
@@ -559,15 +594,14 @@ async function api(req, res, parts) {
     if (!sub && method === 'PUT') return send(res, 200, store.upsertGroup({ ...(await readBody(req)), id }));
     if (!sub && method === 'DELETE') { store.removeGroup(id); return send(res, 200, { ok: true }); }
     if (sub === 'state' && method === 'POST') {
-      const results = await applyToDevices(group.members, await readBody(req));
-      return send(res, 200, { results });
+      return send(res, 200, { results: await applyToDevices(group.members, await readBody(req)) });
     }
     if (sub === 'audio' && method === 'POST') {
       // One master with a mic sends sound data; every other member receives it.
       const { master, enabled = true, port = audio.DEFAULT_PORT } = await readBody(req);
       if (enabled && !group.members.includes(master)) return send(res, 400, { error: 'master must be a group member' });
       await autoBackup(group.members, 'before-audio', `Before changing audio sync for ${group.name}`);
-      const results = await Promise.all(group.members.map(async mid => {
+      const out = await Promise.all(group.members.map(async mid => {
         const dev = store.getDevice(mid);
         const role = !enabled ? 'off' : mid === master ? 'send' : 'receive';
         try { await audio.setRole(dev, role, port); return { id: mid, ok: true, role }; }
@@ -575,12 +609,12 @@ async function api(req, res, parts) {
       }));
       group.audioSync = enabled ? { master, port } : null;
       store.save();
-      return send(res, 200, { results });
+      return send(res, 200, { results: results.named(out) });
     }
     if (sub === 'native-sync' && method === 'POST') {
       // Make one member the leader (sends UDP sync), the rest followers (receive only).
       const { leader, enabled = true } = await readBody(req);
-      const results = await Promise.all(group.members.map(async mid => {
+      const out = await Promise.all(group.members.map(async mid => {
         const dev = store.getDevice(mid);
         try {
           const udpn = enabled ? { send: mid === leader, recv: mid !== leader } : { send: false, recv: false };
@@ -590,7 +624,7 @@ async function api(req, res, parts) {
       }));
       group.nativeSync = enabled ? { leader } : null;
       store.save();
-      return send(res, 200, { results });
+      return send(res, 200, { results: results.named(out) });
     }
   }
 

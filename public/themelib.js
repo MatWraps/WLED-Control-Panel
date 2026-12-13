@@ -36,7 +36,7 @@
       const r = await fetch('api/show/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'builtin', effect: t.show || 'palette-wave', palette: t.colors, paletteId: t.id, speed: 1, intensity: 0.5, scale: 1, brightness: 0.85 }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Could not start');
-      toast(`Whole-house show: ${t.name}`);
+      if (window.PanelResults) window.PanelResults.showStarted(j, `Whole-house show: ${t.name}`); else toast(`Whole-house show: ${t.name}`);
       window.PanelLayout?.refreshShow?.().catch(() => {});
     } catch (e) { toast(e.message === 'Place your props in the Layout first' ? 'Whole-house shows use your Layout. Place your props there first.' : e.message, true); }
   }
