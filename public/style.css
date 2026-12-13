@@ -846,3 +846,12 @@ pre.code { margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background
 .hint.warn { color: #ffb347; }
 #scenesView .sched-head { background: color-mix(in srgb, var(--bg, #0b0e15) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); margin: 0 -16px; padding: 8px 16px; }
 .sn-wled-head h3 { margin: 18px 0 0; }
+
+/* Sound source (no LEDs, issue #20): a simple card, and only the Device tab in the sheet */
+#sheet.sound-src .nolight { display: none !important; }
+.card.sound-card .snd-badge { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 99px; background: rgba(255, 181, 71, .18); color: #e8962a; white-space: nowrap; }
+.card.sound-card .snd-line { color: var(--text, inherit); margin-top: 8px; }
+.card.sel-skip { opacity: .45; cursor: default; }
+.dev-role { margin: 10px 0; }
+.dev-role .snd-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255, 181, 71, .12); }
+.dev-role .snd-suggest span { flex: 1 1 260px; }

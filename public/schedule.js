@@ -151,7 +151,7 @@
     const allRow = el('label', { class: 'chk' }, all, ' All controllers');
     const pickers = el('div', { class: 'pick-list' },
       ...S.groups.map(g => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (s.targets.groups || []).includes(g.id), 'data-g': g.id }), ' ▦ ' + g.name)),
-      ...S.devices.map(d => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (s.targets.devices || []).includes(d.id), 'data-d': d.id }), ' ⌁ ' + d.name)));
+      ...S.devices.filter(d => d.role !== 'sound').map(d => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (s.targets.devices || []).includes(d.id), 'data-d': d.id }), ' ⌁ ' + d.name)));
     const syncAll = () => { const useOwn = own.checked && act.value === 'scene'; ownRow.classList.toggle('hidden', act.value !== 'scene'); allRow.classList.toggle('hidden', useOwn); pickers.classList.toggle('hidden', all.checked || useOwn); };
     all.onchange = () => syncAll(); own.onchange = () => syncAll();
     const act = el('select', {}, ...Object.entries(ACT).map(([k, v]) => el('option', { value: k }, v)), ...(OLD_ACT[s.action.type] ? [el('option', { value: s.action.type }, OLD_ACT[s.action.type])] : []));

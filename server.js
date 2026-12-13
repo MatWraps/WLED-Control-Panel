@@ -266,6 +266,11 @@ async function api(req, res, parts) {
         }
       }
       if (body.room !== undefined) dev.room = body.room;
+      if (body.role !== undefined) { // 'sound' = sound source with no lights of its own (issue #20)
+        if (body.role === 'sound') dev.role = 'sound'; else delete dev.role;
+        delete dev.soundHint; // asked once: don't suggest it again
+      }
+      if (body.soundHint === 'dismissed') dev.soundHint = 'dismissed';
       store.save();
       return send(res, 200, { ...dev, wroteToDevice, deviceError });
     }
@@ -306,6 +311,9 @@ async function api(req, res, parts) {
       const { role, port } = await readBody(req);
       await autoBackup([dev.id], 'before-audio', `Before changing audio sync on ${dev.name}`);
       try { return send(res, 200, await audio.setRole(dev, role, port || audio.DEFAULT_PORT)); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    if (sub === 'listeners' && method === 'GET') { // sound source: which controllers take its sound
+      try { return send(res, 200, await audio.listeners(dev, store.lights().filter(d => d.id !== dev.id))); } catch (e) { return send(res, 502, { error: e.message }); }
     }
     if (sub === 'audio-effects' && method === 'GET') return send(res, 200, await audio.audioEffects(dev));
     if (sub === 'sync' && method === 'POST') { // native WLED UDP sync toggles
@@ -450,7 +458,7 @@ async function api(req, res, parts) {
     // Matrix panels: pictures, GIFs, WLED's 2D effects and the panel's own matrix effects.
     try {
       if (!id && method === 'GET') { // which controllers are matrices
-        const out = await Promise.all(store.get().devices.map(async d => {
+        const out = await Promise.all(store.lights().map(async d => {
           if (backoff.held(d.id)) return d.matrix ? { id: d.id, name: d.name, w: d.matrix.w, h: d.matrix.h, held: true } : null;
           try { const x = await matrix.describe(d); return x.isMatrix ? { id: d.id, name: d.name, w: x.w, h: x.h, native: x.native.ok } : null; } catch { return d.matrix ? { id: d.id, name: d.name, w: d.matrix.w, h: d.matrix.h, offline: true } : null; }
         }));
@@ -589,7 +597,7 @@ async function api(req, res, parts) {
   if (resource === 'bulk' && id === 'state' && method === 'POST') {
     // Quick actions: { ids: [...] | "all", state: {...} }
     const body = await readBody(req);
-    const ids = body.ids === 'all' ? store.get().devices.map(d => d.id) : (body.ids || []).filter(x => store.getDevice(x));
+    const ids = body.ids === 'all' ? store.lights().map(d => d.id) : (body.ids || []).filter(x => store.getDevice(x) && !store.isSound(x));
     return send(res, 200, { results: await applyToDevices(ids, body.state || {}) });
   }
 
@@ -601,7 +609,7 @@ async function api(req, res, parts) {
     if (!sub && method === 'PUT') return send(res, 200, store.upsertGroup({ ...(await readBody(req)), id }));
     if (!sub && method === 'DELETE') { store.removeGroup(id); return send(res, 200, { ok: true }); }
     if (sub === 'state' && method === 'POST') {
-      return send(res, 200, { results: await applyToDevices(group.members, await readBody(req)) });
+      return send(res, 200, { results: await applyToDevices(group.members.filter(m => !store.isSound(m)), await readBody(req)) });
     }
     if (sub === 'audio' && method === 'POST') {
       // One master with a mic sends sound data; every other member receives it.

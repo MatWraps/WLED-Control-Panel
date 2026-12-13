@@ -49,7 +49,8 @@
   function targetText(t) {
     const S = window.PanelApp.S;
     if (!t || t.all) return 'All controllers';
-    if (!(t.groups || []).length && S.devices.length > 1 && S.devices.every(d => (t.devices || []).includes(d.id))) return 'All controllers';
+    const lights = S.devices.filter(d => d.role !== 'sound');
+    if (!(t.groups || []).length && lights.length > 1 && lights.every(d => (t.devices || []).includes(d.id))) return 'All controllers';
     const names = [...(t.groups || []).map(id => S.groups.find(g => g.id === id)?.name), ...(t.devices || []).map(id => S.devices.find(d => d.id === id)?.name)].filter(Boolean);
     return names.length ? names.join(', ') : 'No controllers';
   }
@@ -290,7 +291,7 @@
     const all = el('input', { type: 'checkbox', checked: !!t.all });
     const pickers = el('div', { class: 'pick-list' },
       ...S.groups.map(g => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (t.groups || []).includes(g.id), 'data-g': g.id }), ' ▦ ' + g.name)),
-      ...S.devices.map(d => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (t.devices || []).includes(d.id), 'data-d': d.id }), ' ⌁ ' + d.name)));
+      ...S.devices.filter(d => d.role !== 'sound').map(d => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: (t.devices || []).includes(d.id), 'data-d': d.id }), ' ⌁ ' + d.name)));
     const readTargets = () => (all.checked ? { all: true } : { groups: [...pickers.querySelectorAll('[data-g]:checked')].map(x => x.dataset.g), devices: [...pickers.querySelectorAll('[data-d]:checked')].map(x => x.dataset.d) });
     all.onchange = () => pickers.classList.toggle('hidden', all.checked);
     const lightsRow = el('div', { class: 'field' }, 'Which lights', el('label', { class: 'chk' }, all, ' All controllers'), pickers);

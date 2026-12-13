@@ -81,7 +81,7 @@
 
   async function open() {
     const S = window.PanelApp.S, P = prefs();
-    const devs = S.devices.filter(d => d.online !== false);
+    const devs = S.devices.filter(d => d.online !== false && d.role !== 'sound'); // sound sources have no lights to film
     const boxes = devs.map(d => { const c = el('input', { type: 'checkbox', checked: !P.skip?.includes(d.id) }); c.dataset.id = d.id; return el('label', { class: 'chk map-dev' }, c, ' ' + d.name); });
     const level = el('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: P.level || 0.5 });
     const liveOk = !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
