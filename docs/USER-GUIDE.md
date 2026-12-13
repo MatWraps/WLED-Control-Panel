@@ -460,6 +460,8 @@ The panel sets the master to send sound data and the others to receive it, so th
 
 Requirements: every controller needs WLED's AudioReactive feature (standard in WLED 0.14+ ESP32 builds; ESP8266 controllers can only receive). All controllers need to be on the same network. Some mesh WiFi systems block this kind of traffic.
 
+**A microphone with no lights of its own.** Some people put one ESP32 with a mic next to the speakers or TV and no LED strip at all. Open that controller, go to the **Device** tab and tick **Sound source (no LEDs)** (the panel offers this by itself when a controller is sending sound). It then gets a simple card on Home that says how many controllers are listening, and its sheet shows only the Device tab, with a **Who is listening** list and **Make them all listen**. All lights, groups, scenes, schedules, Big show, My house and the Health frame-rate and power checks leave it out. Untick it if it does have lights.
+
 ---
 
 ## My house

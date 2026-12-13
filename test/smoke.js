@@ -1100,6 +1100,48 @@ const call = async (p, method = 'GET', body) => {
     broker.close();
   }
 
+  // Sound source (no LEDs, issue #20): a mic-only controller is left out of everything that drives lights,
+  // and the panel shows which controllers listen to it.
+  {
+    await call(`devices/${ids[0]}/audio`, 'POST', { role: 'send' });
+    await call(`devices/${ids[1]}/audio`, 'POST', { role: 'receive' });
+    await call(`devices/${ids[2]}/audio`, 'POST', { role: 'off' });
+    const marked = (await call(`devices/${ids[0]}`, 'PATCH', { role: 'sound' })).body;
+    assert.strictEqual(marked.role, 'sound');
+    assert.strictEqual((await call('devices')).body.find(d => d.id === ids[0]).role, 'sound');
+    fakes[0].dev.state.bri = 5;
+    let r = (await call('bulk/state', 'POST', { ids: 'all', state: { on: true, bri: 99 } })).body.results;
+    assert.deepStrictEqual(r.map(x => x.id).sort(), [ids[1], ids[2]].sort(), 'All lights skips the sound source');
+    assert.strictEqual(fakes[0].dev.state.bri, 5);
+    r = (await call('bulk/state', 'POST', { ids: [ids[0], ids[1]], state: { bri: 98 } })).body.results;
+    assert.deepStrictEqual(r.map(x => x.id), [ids[1]]);
+    const sg = (await call('groups', 'POST', { name: 'With mic', members: ids })).body;
+    r = (await call(`groups/${sg.id}/state`, 'POST', { bri: 97 })).body.results;
+    assert.ok(!r.some(x => x.id === ids[0]) && fakes[0].dev.state.bri === 5, 'groups skip the sound source');
+    const scenesLib = require('../lib/scenes'), sched = require('../lib/scheduler');
+    assert.ok(!scenesLib.targetIds({ all: true }).includes(ids[0]));
+    assert.ok(!scenesLib.targetIds({ groups: [sg.id] }).includes(ids[0]));
+    assert.ok(!sched.targetIds({ targets: { all: true }, action: {} }).includes(ids[0]));
+    assert.ok(!require('../lib/store').lights().some(d => d.id === ids[0]));
+    // Who is listening: the one set to receive on the same port
+    const L = (await call(`devices/${ids[0]}/listeners`)).body;
+    assert.strictEqual(L.sending, true);
+    assert.deepStrictEqual(L.listening.map(x => x.id), [ids[1]]);
+    assert.ok(L.others.some(x => x.id === ids[2]));
+    // Health: no frame-rate or power warnings for something with no lights
+    const perfLib = require('../lib/perf');
+    const fakeRec = { samples: Array.from({ length: 6 }, () => ({ t: Date.now(), fps: 3, draw: 'animating', pwr: 990, maxpwr: 1000, heap: 90000 })), reboots: [], targetFps: 42 };
+    assert.ok(perfLib.assess({ role: 'sound' }, fakeRec).warnings.length === 0);
+    assert.ok(perfLib.assess({}, fakeRec).warnings.some(w => /Frame rate/.test(w.text)));
+    // Unmark: it is a light again
+    const un = (await call(`devices/${ids[0]}`, 'PATCH', { role: null })).body;
+    assert.strictEqual(un.role, undefined);
+    r = (await call('bulk/state', 'POST', { ids: 'all', state: { bri: 96 } })).body.results;
+    assert.ok(r.some(x => x.id === ids[0]));
+    await call(`groups/${sg.id}`, 'DELETE');
+    for (const id of ids) await call(`devices/${id}/audio`, 'POST', { role: 'off' });
+  }
+
   // Unknown device after delete; group membership cleaned
   await call(`devices/${ids[2]}`, 'DELETE');
   assert.strictEqual((await call('groups')).body[0].members.length, 2);

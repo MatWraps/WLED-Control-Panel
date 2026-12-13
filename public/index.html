@@ -78,24 +78,24 @@
           </div>
           <div id="sheetSub" class="sub"></div>
         </div>
-        <button id="sheetSaveScene" class="btn ghost xs" title="Save what these lights show now as a scene you can turn on with one tap">☆ Save as scene</button>
-        <label class="switch big"><input type="checkbox" id="sheetPower"><span></span></label>
+        <button id="sheetSaveScene" class="btn ghost xs nolight" title="Save what these lights show now as a scene you can turn on with one tap">☆ Save as scene</button>
+        <label class="switch big nolight"><input type="checkbox" id="sheetPower"><span></span></label>
       </div>
       <div id="driveNote" class="drive-note hidden"></div>
-      <div class="preview-wrap">
+      <div class="preview-wrap nolight">
         <canvas id="bigPreview" class="big-preview" data-live-big></canvas>
         <div class="preview-cap"><span class="live-dot"></span> Live preview <span id="previewNote" class="sub"></span></div>
       </div>
-      <div class="row">
+      <div class="row nolight">
         <span class="lbl">Brightness</span>
         <input type="range" id="sheetBri" min="1" max="255">
         <span id="sheetBriVal" class="val"></span>
       </div>
-      <div class="row" id="segPickRow">
+      <div class="row nolight" id="segPickRow">
         <span class="lbl">Apply to</span>
         <select id="segPick"></select>
       </div>
-      <nav class="tabs" id="tabs">
+      <nav class="tabs nolight" id="tabs">
         <button data-tab="color" class="active">Color</button>
         <button data-tab="effects">Effects</button>
         <button data-tab="palettes">Palettes</button>
@@ -193,10 +193,13 @@
       <section class="tab hidden" id="tab-device">
         <dl id="devInfo" class="info"></dl>
         <div class="row"><button id="devRename" class="btn ghost">Rename controller</button></div>
+        <div id="devRole" class="dev-role"></div>
         <div class="adv">
-        <h3>LED hardware</h3>
-        <p class="hint">Read from the controller's LED settings. The preview draws each output to look like this hardware. Change the look if the guess is wrong.</p>
-        <div id="devHw" class="audio-status"></div>
+        <div class="nolight">
+          <h3>LED hardware</h3>
+          <p class="hint">Read from the controller's LED settings. The preview draws each output to look like this hardware. Change the look if the guess is wrong.</p>
+          <div id="devHw" class="audio-status"></div>
+        </div>
         <h3>Audio</h3>
         <div id="devAudio" class="audio-status"></div>
         <div class="row wrap" id="devAudioCtl">
