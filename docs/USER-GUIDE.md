@@ -1,6 +1,6 @@
 # WLED Control Panel user guide
 
-**Version 2.8** · One control panel for every WLED controller in your home.
+**Version 2.9** · One control panel for every WLED controller in your home.
 
 ![WLED Control Panel](promo/feature-1-overview.jpg)
 
@@ -132,6 +132,10 @@ This folder is kept when you update, and when you uninstall (Windows asks first)
 4. Copy everything from the old version's `data` folder into it, and replace the existing files.
 5. Open the app again.
 
+### Updating the panel
+
+**Setup & care > Updates** shows the version you have and checks GitHub for a newer one (twice a day, or press **Check now**). When there is one, it shows what's new and updates in one click: the panel downloads the new version, checks it, swaps it in and starts again by itself. On Windows, click **Yes** when Windows asks for permission on the panel's computer. Your setup folder is kept. In Home Assistant, update the add-on from Home Assistant instead; the Updates page tells you where.
+
 ---
 
 ## Finding your way around
@@ -145,7 +149,7 @@ The menu on the left is grouped by what you want to do. Each item has a one-line
 | **Light it up** | Home, Scenes, Themes, Music | Everyday use: on and off, your saved looks, ideas to try, lights that move to music |
 | **Design** | My house, Big show, Create, Matrix & GIFs, Map lights | Whole-house shows, and pictures and GIFs for matrix panels. You set up My house once; Big show, Create and Map lights build on it. |
 | **Automate** | Schedules | A scene at sunset, lights off at bedtime |
-| **Setup & care** | Setup guide, Find controllers, Health, Backups, Remote access | When you add hardware or something needs fixing |
+| **Setup & care** | Setup guide, Find controllers, Health, Backups, Remote access, Updates | When you add hardware, something needs fixing, or a new version is out |
 
 On a phone, the menu becomes a bar at the bottom with Home, Scenes, Themes and Schedules. Everything else is under **☰ More**.
 
@@ -157,7 +161,11 @@ At the top right of every page:
 
 - **?** opens the help guide (see below).
 
-The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to choose a different look, force light or dark, or turn the moving background off. This is saved per device, so your phone and PC can differ.
+The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to open **Look and feel**, where you can pick the **Language**, choose a different look, force light or dark, or turn the moving background off. These are saved per device, so your phone and PC can differ.
+
+![Look and feel, with the Language setting](guide/language.jpg)
+
+**Language:** **Automatic** follows the language of your phone or computer. You can also pick English, Spanish, German, French, Italian, Dutch or Portuguese. The main screens are translated so far, and anything not translated yet stays in English. Want to help with your language? See [Translating](TRANSLATING.md).
 
 ### Help inside the app
 
