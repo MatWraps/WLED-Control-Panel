@@ -149,10 +149,10 @@
     if (!st || !st.checkedAt || Date.now() - st.checkedAt > 5 * 60e3) checkNow(); else render();
   }
 
-  // Banner under the header (and a dot on the sidebar item) when a version is out that was not dismissed.
+  // Banner under the header (and a dot on the Settings item in the sidebar) when a version is out that was not dismissed.
   function banner() {
     const show = !!(st && st.available && st.skipped !== st.latest.version);
-    const dot = document.querySelector('[data-nav="updates"] b .dot');
+    const dot = document.querySelector('[data-nav="settings"] b .dot');
     if (dot) dot.classList.toggle('hidden', !(st && st.available));
     let b = $('#updBar');
     if (!show) { b?.remove(); return; }
@@ -168,7 +168,7 @@
   }
 
   async function init() {
-    const navItem = document.querySelector('[data-nav="updates"] b');
+    const navItem = document.querySelector('[data-nav="settings"] b');
     if (navItem && !navItem.querySelector('.dot')) navItem.append(el('span', { class: 'dot upd hidden' }));
     try { st = await call(''); } catch { return; }
     if (['downloading', 'verifying', 'installing', 'restarting'].includes(st.job.state)) watch();

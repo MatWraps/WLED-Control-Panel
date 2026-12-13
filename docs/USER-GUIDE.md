@@ -134,7 +134,7 @@ This folder is kept when you update, and when you uninstall (Windows asks first)
 
 ### Updating the panel
 
-**Setup & care > Updates** shows the version you have and checks GitHub for a newer one (twice a day, or press **Check now**). When there is one, it shows what's new and updates in one click: the panel downloads the new version, checks it, swaps it in and starts again by itself. On Windows, click **Yes** when Windows asks for permission on the panel's computer. Your setup folder is kept. In Home Assistant, update the add-on from Home Assistant instead; the Updates page tells you where.
+**Settings > Updates** shows the version you have and checks GitHub for a newer one (twice a day, or press **Check now**). When there is one, it shows what's new and updates in one click: the panel downloads the new version, checks it, swaps it in and starts again by itself. On Windows, click **Yes** when Windows asks for permission on the panel's computer. Your setup folder is kept. In Home Assistant, update the add-on from Home Assistant instead; the Updates page tells you where.
 
 ---
 
@@ -147,9 +147,33 @@ The menu on the left is grouped by what you want to do. Each item has a one-line
 | Section | Items | Use it for |
 |---|---|---|
 | **Light it up** | Home, Scenes, Themes, Music | Everyday use: on and off, your saved looks, ideas to try, lights that move to music |
-| **Design** | My house, Big show, Create, Matrix & GIFs, Map lights | Whole-house shows, and pictures and GIFs for matrix panels. You set up My house once; Big show, Create and Map lights build on it. |
-| **Automate** | Schedules | A scene at sunset, lights off at bedtime |
-| **Setup & care** | Setup guide, Find controllers, Health, Backups, Remote access, Updates | When you add hardware, something needs fixing, or a new version is out |
+| **Design** | My house, Big show, Create, Matrix & GIFs, Map lights *(Advanced)* | Whole-house shows, and pictures and GIFs for matrix panels. You set up My house once; Big show, Create and Map lights build on it. |
+| **Automate** | Schedules, Home Assistant *(Advanced)* | A scene at sunset, lights off at bedtime |
+| **Setup & care** | Setup guide, Find controllers, Health *(Advanced)*, Troubleshoot, Settings | When you add hardware, something needs fixing, or you want to change how the panel works |
+
+### Advanced options
+
+A new panel starts simple, so the first few minutes aren't overwhelming: the menu shows only the everyday basics. The tools marked *(Advanced)* above, and a few fine-tuning settings, appear when you turn on **Settings > Advanced options**. In their place, the menu shows **🧰 More tools**, which takes you straight to that switch.
+
+With Advanced options off, these are hidden:
+
+- **My house, Big show, Create, Matrix & GIFs and Map lights** in the menu.
+- **Health** and **Home Assistant** in the menu. Home Assistant is still in Settings, and Troubleshoot is always there.
+- In a controller's or group's window: the **Matrix** tab, **segment options** (grouping, spacing, mirror and so on), **LED hardware** and **audio role** on the Device tab, and **sync mode** and **audio sync** on the Group tab.
+- The **⚡ Native / 📡 Streamed** labels. They still show up while something is streaming, because then they explain why your changes don't show.
+
+Turning Advanced options off only hides things. A scene that runs a Big show, a schedule that turns it on, group sync and audio sync all keep working. The switch is saved in the panel, so it's the same on every phone and computer. If you already had controllers in the panel before this switch existed, it starts with Advanced options on, so nothing you used disappears.
+
+### Settings
+
+**Settings** (at the bottom of the menu) gathers the panel's own options in one place:
+
+- **Advanced options**, described above.
+- **Look and feel**: language, lengths, theme, light or dark, and the moving background.
+- **Your panel**: Backups, Remote access and password, Updates and Home Assistant.
+- **Help**: the Setup guide, What's what, Troubleshoot, and a button that brings the help tips back.
+
+The panel's version number is at the bottom.
 
 On a phone, the menu becomes a bar at the bottom with Home, Scenes, Themes and Schedules. Everything else is under **☰ More**.
 
@@ -161,7 +185,7 @@ At the top right of every page:
 
 - **?** opens the help guide (see below).
 
-The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to open **Look and feel**, where you can pick the **Language**, choose **Lengths** in feet or meters (it follows the language unless you pick one), choose a different look, force light or dark, or turn the moving background off. These are saved per device, so your phone and PC can differ.
+The **theme pill** under the logo shows the app's current look. The app dresses up for the season (snow in December, fireworks on the 4th of July, bats at Halloween) and switches between light and dark on its own. Tap it to open **Settings > Look and feel**, where you can pick the **Language**, choose **Lengths** in feet or meters (it follows the language unless you pick one), choose a different look, force light or dark, or turn the moving background off. These are saved per device, so your phone and PC can differ.
 
 ![Look and feel, with the Language setting](guide/language.jpg)
 
@@ -442,6 +466,8 @@ Requirements: every controller needs WLED's AudioReactive feature (standard in W
 
 ## My house
 
+*My house, Big show, Create, Matrix & GIFs and Map lights show in the menu once [Advanced options](#advanced-options) are on in Settings.*
+
 **My house** is where you tell the panel where your lights physically are. You set it up once. You only need it for Big show, Create, Map lights and the whole-house Music effects. Everyday control happens on Home.
 
 ![My house](guide/house.jpg)
@@ -676,7 +702,7 @@ It talks to Home Assistant through **MQTT**, the same way Zigbee2MQTT and many o
 **Turn it on**
 
 - **Running as the Home Assistant add-on:** nothing to set up if you have the **Mosquitto broker** add-on. The panel finds it and connects by itself. No Mosquitto yet? Install it from **Settings > Add-ons > Add-on store**, start it, add the **MQTT** integration when Home Assistant offers it, then restart the WLED add-on.
-- **Running on a computer (or Docker):** pick **Home Assistant** in the menu (under Automate) and enter your broker: your Home Assistant address, port 1883, and a Home Assistant user name and password. Press **Connect**. Docker users can set `MQTT_URL` instead.
+- **Running on a computer (or Docker):** open **Settings > Home Assistant** (or **Home Assistant** under Automate in the menu, with Advanced options on) and enter your broker: your Home Assistant address, port 1883, and a Home Assistant user name and password. Press **Connect**. Docker users can set `MQTT_URL` instead.
 
 The page shows whether it is connected and how many entities it made. **Turn off** removes the panel from Home Assistant's view (its entities show as unavailable).
 
@@ -728,7 +754,7 @@ Good to know:
 
 ## Health
 
-Pick **Health** in the menu to see how every controller is doing. A red dot next to Health means something needs a look.
+Pick **Health** in the menu (with [Advanced options](#advanced-options) on) to see how every controller is doing. A red dot next to Health means something needs a look.
 
 ![Health](guide/perf.jpg)
 
@@ -742,7 +768,7 @@ At the bottom, **📋 Copy details for a bug report** copies a summary to paste 
 
 ## Backups
 
-Pick **Backups** in the menu.
+Open **Settings > Backups**.
 
 ![Backups](guide/backup.jpg)
 
@@ -758,7 +784,7 @@ Pick **Backups** in the menu.
 
 ## Remote access and password
 
-Pick **Remote access** in the menu.
+Open **Settings > Remote access and password**.
 
 ![Remote access](guide/remote.jpg)
 

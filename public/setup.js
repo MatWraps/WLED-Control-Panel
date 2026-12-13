@@ -151,10 +151,16 @@
       el('h3', {}, '🏡 Put your lights on your house'),
       el('p', {}, 'Last step, and you can do it later: in My house you place each controller where it really is (a photo of your house helps). That unlocks whole-house shows, where one picture moves across everything, and painting your own effects.'),
       el('p', { class: 'hint' }, 'Everything else already works: Home for on/off and colors, Scenes for your saved looks, Schedules for sunset timers.'),
+      window.PanelSettings && !window.PanelSettings.advanced
+        ? el('p', { class: 'hint' }, 'Opening My house turns on Advanced options, so My house and the other design tools show in the menu. You can turn them off again in Settings.') : null,
     ], {
       back: () => go(2),
       skip: async () => { await finish(); },
-      next: async () => { await finish(); window.PanelNav?.go('house'); }, nextLabel: 'Open My house',
+      next: async () => {
+        await finish();
+        if (window.PanelSettings && !window.PanelSettings.advanced) await window.PanelSettings.setAdvanced(true);
+        window.PanelNav?.go('house');
+      }, nextLabel: 'Open My house',
     });
     W.dlg.querySelector('.su-foot .btn.ghost:not(:first-child)').textContent = 'Finish for now';
   }

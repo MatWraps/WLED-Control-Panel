@@ -44,6 +44,9 @@ const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.gif': 'image/gif', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 store.load();
+// Advanced options (Settings): new installs start simple. Anyone upgrading who already has controllers keeps
+// every tool on screen, so nobody loses a feature they were using.
+if (store.get().settings.advanced === undefined) { store.get().settings.advanced = store.get().devices.length > 0; store.save(); }
 show.setApplier(applyToDevices); // native Big shows send effect numbers through the same path as the Effects tab
 show.setSkip(() => matrix.streamingIds()); // a matrix showing a picture keeps it while a Big show runs on the rest
 require('./lib/matrixfx').setTimeZone(() => require('./lib/scheduler').tzOf());
@@ -376,6 +379,18 @@ async function api(req, res, parts) {
       }
       if (sub === 'off' && method === 'POST') return send(res, 200, await scenes.deactivate(id));
     } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+
+  if (resource === 'ui') {
+    // Panel-wide display choices. advanced = show the power tools (Big show, Create, mapping, matrix...).
+    // Hiding them never stops anything: scenes and schedules that use them keep running.
+    const st = store.get().settings;
+    if (method === 'GET') return send(res, 200, { advanced: st.advanced !== false });
+    if (method === 'PUT') {
+      const b = await readBody(req);
+      if (typeof b.advanced === 'boolean') { st.advanced = b.advanced; store.save(); }
+      return send(res, 200, { advanced: st.advanced !== false });
+    }
   }
 
   if (resource === 'setup') {

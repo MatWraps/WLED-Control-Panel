@@ -994,6 +994,11 @@ const call = async (p, method = 'GET', body) => {
     assert.strictEqual((await call('setup')).body.done, false, 'a fresh panel offers the first-run guide');
     assert.strictEqual((await call('setup', 'PUT', { done: true })).body.done, true);
     assert.strictEqual((await call('setup')).body.done, true);
+    // Advanced options: a brand-new panel starts simple; the switch is saved for every browser.
+    assert.strictEqual((await call('ui')).body.advanced, false, 'a fresh panel hides the power tools');
+    assert.strictEqual((await call('ui', 'PUT', { advanced: true })).body.advanced, true);
+    assert.strictEqual((await call('ui', 'PUT', { advanced: 'yes' })).body.advanced, true, 'only true/false change it');
+    assert.strictEqual((await call('ui')).body.advanced, true);
   }
 
   // Home Assistant: MQTT discovery entities, commands from HA, removal of stale entities, login errors

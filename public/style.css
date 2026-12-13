@@ -855,3 +855,29 @@ pre.code { margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background
 .dev-role { margin: 10px 0; }
 .dev-role .snd-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255, 181, 71, .12); }
 .dev-role .snd-suggest span { flex: 1 1 260px; }
+
+/* ---------- Settings page + Advanced options (settings.js) ---------- */
+/* With Advanced options off, power tools are hidden. They keep working underneath. The native/streamed
+   chip and notes only show when something is streaming, because then they explain why changes don't show. */
+body.simple .adv, body.simple details.so, body.simple .drv.native, body.simple .drive-note:not(.streamed),
+body.simple #driveChip:not(.streamed):not(.held) { display: none !important; }
+body:not(.simple) .simple-only { display: none !important; }
+/* A sound source's Device tab is all about its audio, so that part stays for everyone. */
+body.simple #sheet.sound-src #tab-device > .adv { display: block !important; }
+.set-inner { max-width: 880px; }
+.set-card h3 { margin: 0 0 6px; }
+.set-row { display: flex; align-items: flex-start; gap: 16px; }
+.set-row .hint { margin: 4px 0; }
+.set-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; }
+.set-links { display: grid; gap: 2px; }
+.set-link { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 9px 8px; border-radius: 12px;
+  background: none; border: 1px solid transparent; color: var(--text); cursor: pointer; font: inherit; }
+.set-link:hover { background: var(--glass-hi); }
+.set-link .set-ic { width: 24px; text-align: center; font-size: 17px; flex: none; }
+.set-link > span:nth-child(2) { flex: 1; min-width: 0; }
+.set-link b { display: block; font-weight: 600; }
+.set-link small { display: block; color: var(--muted); font-size: 12.5px; }
+.set-link .set-go { color: var(--faint); font-size: 20px; }
+.set-ver { text-align: center; margin-top: 18px; }
+.set-card.flash { animation: setFlash 1.6s ease-out 1; }
+@keyframes setFlash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
