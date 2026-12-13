@@ -38,6 +38,7 @@ Use the download for your computer. Each one includes everything it needs, so yo
 | Raspberry Pi 4/5 (64-bit OS) or home server | `wled-panel-<version>-linux-arm64.tar.gz` (Pi) or `-linux-x64` | Unpack, run `./install.sh --service` so it starts with the computer. Open `http://<pi-ip>:8790` from any device. |
 | Home Assistant (OS or Supervised) | see [Home Assistant](#home-assistant) | Runs as an add-on, with a WLED item in the sidebar. |
 | Docker / NAS | see [Docker](#docker) | |
+| Proxmox (LXC container, no Docker) | see [Proxmox / Debian LXC](#proxmox--debian-lxc) | |
 
 The panel runs in the background with no window. Opening it again just reopens the browser tab. Stop it with **Quit** at the top of the panel (shown only on the computer it runs on), or **Stop WLED Panel** in the Windows Start menu.
 
@@ -86,7 +87,7 @@ Then use **Add IP** with `127.0.0.1:8801`, `127.0.0.1:8802` and `127.0.0.1:8803`
 | Renaming | Rename any controller from its card (the ✎ button) or its control view. By default the new name is also saved on the controller as its Server description, so WLED's own app shows it too. Untick that to keep the name in the panel only. |
 | Realistic preview | Reads each controller's LED outputs (chip type, RGB or RGBW, GPIO pin, LED range) and draws them to match: 5050 strip with an RGBW chip for SK6812, bullet nodes on wires for 12V WS2811, plus square modules, COB/analog strips and C9 bulbs. If the guess is wrong, change the look per output in the Device tab. |
 | LED styles | The **Effects** tab asks what your lights are ("My lights are": LED strip, COB, bullet pixels, C9 bulbs, permanent/soffit pucks, fairy lights, matrix) and shows picks that suit them. Spaced lights like permanent soffit pucks get bulb-by-bulb patterns (your 3 colors one per bulb, color blocks, every other bulb, marquee, railway, twinkling bulbs, per-bulb candles, a wide rainbow grouped 3 bulbs per step); dense strips get fire, Pacifica, aurora, smooth comets and noise; fairy lights get soft twinkles and fades; matrices get 2D effects. Each pick sets the effect, palette, speed, intensity and the segment's grouping/spacing. The choice is saved per controller output (per segment's output when you pick a segment) and also sets the preview look. Picks the controller's firmware doesn't have are hidden. |
-| Languages | **Theme > Language** switches the interface language (Automatic follows the phone or computer). English, Spanish, German, French, Italian, Dutch and Portuguese are included (the main screens so far), and anything not translated yet stays English. Translations are plain JSON files in `public/lang/`; see [Translating](docs/TRANSLATING.md) to help with your language. |
+| Languages | **Theme > Language** switches the interface language (Automatic follows the phone or computer). English, Spanish, German, French, Italian, Dutch and Portuguese are included (the main screens so far), and anything not translated yet stays English. Translations are plain JSON files in `public/lang/`; see [Translating](docs/TRANSLATING.md) to help with your language. **Settings > Look and feel > Your own translation** downloads a language file, imports your edits, and keeps them through updates. |
 | Navigation and help | A sidebar grouped by what you want to do (**Light it up**, **Design**, **Automate**, **Setup & care**), each item with a one-line reason to use it; on phones it becomes a bottom bar plus a **More** drawer. Scan, Add IP and New group live under **+ Add**. First-time **help tips** explain each part the first time it shows up; **Hide all tips** turns them off, and the **?** button opens a "What's what" guide where tips can be turned back on or replayed. Tips are remembered per browser. |
 | Map lights help | **Map lights** walks a first-timer through three steps (Set up, Film the lights, Check and save) with a "Before you start" checklist, a plain choice between filming live or recording on a phone, advanced settings folded away, and advice when some lights were hard to see. |
 | Quick controls | All on, All off and one brightness slider for everything. One-tap group suggestions from shared words in controller names (all the "Tree" controllers become "Trees"). **Select** lets you tick several controllers to switch, dim or turn into a group on the spot. |
@@ -177,6 +178,45 @@ docker run -d --network host -v wled-panel-data:/data wled-panel
 ```
 
 Host networking is needed so the scan can see your LAN. The app uses only relative URLs and reads its settings from the environment.
+
+## Proxmox / Debian LXC
+
+A small Debian 12 or 13 container on Proxmox runs the panel all the time, without Docker or a PC left on. Use the Linux x64 download as a system service.
+
+1. In Proxmox, create a Debian container (unprivileged is fine; 1 CPU, 512 MB memory and 4 GB disk are plenty). Put its network on the same bridge as your lights (usually `vmbr0`), with DHCP or a fixed IP.
+2. Open the container's console (logged in as root) and run, with the newest version from the [Releases page](../../releases/latest):
+
+```sh
+VER=2.12.1
+apt update && apt install -y curl ca-certificates
+useradd --system --create-home --home-dir /var/lib/wled-panel wled
+curl -fL -o /tmp/wled-panel.tar.gz "https://github.com/MatWraps/WLED-Control-Panel/releases/download/v$VER/wled-panel-$VER-linux-x64.tar.gz"
+mkdir -p /opt/wled-panel && tar -xzf /tmp/wled-panel.tar.gz -C /opt/wled-panel --strip-components=1
+chown -R wled:wled /opt/wled-panel
+cat > /etc/systemd/system/wled-panel.service <<'EOF'
+[Unit]
+Description=WLED Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wled
+Environment=WLED_PANEL_DATA=/var/lib/wled-panel
+ExecStart=/opt/wled-panel/node /opt/wled-panel/app/packaging/launcher.js --no-open
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload && systemctl enable --now wled-panel
+```
+
+3. Open `http://<container-ip>:8790` from your phone or computer.
+
+Updates: use **Updates** in the panel (one click, the service restarts it). Settings and backups are in `/var/lib/wled-panel`, so Proxmox snapshots and backups of the container include them. Log: `/var/lib/wled-panel/panel.log`. Remove: `systemctl disable --now wled-panel`, then delete `/opt/wled-panel` (and `/var/lib/wled-panel` to drop your settings).
+
+The same steps work on any Debian or Ubuntu server. On a Raspberry Pi, use the `-linux-arm64` download.
 
 ## Tests
 

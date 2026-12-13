@@ -275,6 +275,17 @@
           </label>
         </div>
         <p class="hint">Automatic picks the holiday when one is close (Christmas, Halloween, 4th of July and more), otherwise the season. Look and feel is saved on this device only, so every phone and computer can choose its own.</p>
+        <details class="map-why" id="setTrans">
+          <summary>Your own translation</summary>
+          <p class="hint">Fix or finish a translation, or start a new language. Download the file, fill in the right side with any text editor, then import it. Your file is kept with the panel's settings, so updates never overwrite it. Lines added by an update show in English until you translate them: download again to get a complete file with the new lines left empty.</p>
+          <div class="lrow">
+            <button type="button" class="btn ghost xs" id="transGet">⬇ Download</button>
+            <button type="button" class="btn ghost xs" id="transPut">⬆ Import</button>
+            <button type="button" class="btn ghost xs hidden" id="transDel">↺ Use the built-in translation</button>
+            <input type="file" id="transFile" accept=".json,application/json" hidden>
+          </div>
+          <p class="hint" id="transInfo"></p>
+        </details>
       </div>
       <div class="card sched-card set-card">
         <h3>Your panel</h3>

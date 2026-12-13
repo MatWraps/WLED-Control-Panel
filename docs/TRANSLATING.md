@@ -38,6 +38,23 @@ you only fill in text.
 - **Without GitHub skills:** download the file, fill it in with any text editor, and attach it to
   a new issue. Please keep the file as UTF-8.
 
+## In the panel, without GitHub
+
+**Settings > Look and feel > Your own translation** (pick the language first):
+
+- **Download** gives the complete file for that language: every line the panel has now, with the
+  current translation or empty. Fill it in with any text editor.
+- **Import** loads your file. It is kept with the panel's settings, not with the app, so **updates
+  never overwrite it**. After an update, lines the update added show in English: download again
+  to get a complete file with those new lines empty, and your earlier work still filled in.
+- **Use the built-in translation** removes your file.
+- With the panel in English, **Download** gives an empty file to start a new language: set `code`
+  and `name` in `_meta`, and it joins the language menu once imported.
+
+Only lines that differ from the built-in translation are saved, so fixes that arrive with an
+update still reach the lines you didn't change. Please send your file in an issue or a pull
+request too, so everyone gets it.
+
 ## Starting a new language
 
 Copy `public/lang/fr.json` to `public/lang/<code>.json` (`de`, `es`, `nl`, `pt-BR`, ...), set

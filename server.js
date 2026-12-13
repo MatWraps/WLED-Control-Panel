@@ -27,6 +27,7 @@ const hass = require('./lib/hass');
 const scenes = require('./lib/scenes');
 const updater = require('./lib/updater');
 const results = require('./lib/results');
+const langs = require('./lib/langs');
 
 // Take an automatic backup of these controllers before the panel changes their settings, at most once per
 // controller every 10 minutes (so flipping a toggle a few times doesn't pile up backups).
@@ -382,6 +383,18 @@ async function api(req, res, parts) {
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
+  if (resource === 'lang') {
+    // Your own translations (lib/langs.js): GET = download a complete file, PUT = import one, DELETE = back to built-in.
+    if (method === 'GET') {
+      const code = id && langs.validCode(id) ? id : null;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="wled-panel-${code || 'new-language'}.json"` });
+      return res.end(JSON.stringify(langs.exportFile(code), null, 1) + '\n');
+    }
+    if (method === 'PUT') {
+      try { return send(res, 200, langs.importFile(await readBody(req), id)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (method === 'DELETE') return send(res, 200, { removed: langs.remove(id) });
+  }
   if (resource === 'ui') {
     // Panel-wide display choices. advanced = show the power tools (Big show, Create, mapping, matrix...).
     // Hiding them never stops anything: scenes and schedules that use them keep running.
@@ -698,8 +711,11 @@ const server = http.createServer(async (req, res) => {
     if (m) return await api(req, res, m[1].split('/').filter(Boolean).map(decodeURIComponent));
 
     let file = url.pathname.replace(/^.*\/(?=[^/]*$)/, '/'); // last path segment only
-    const langFile = url.pathname.match(/\/lang\/([\w-]+\.json)$/); // language files live in public/lang/
-    if (langFile) file = '/lang/' + langFile[1];
+    const langFile = url.pathname.match(/\/lang\/([\w-]+)\.json$/); // language files: public/lang/ plus your own (lib/langs.js)
+    if (langFile) {
+      const body = langFile[1] === 'languages' ? langs.languages() : langs.merged(langFile[1]);
+      return body ? send(res, 200, body) : send(res, 404, { error: 'not found' });
+    }
     if (file === '/' || !path.extname(file)) file = '/index.html';
     const full = path.join(PUBLIC, path.normalize(file));
     if (!full.startsWith(PUBLIC)) return send(res, 403, { error: 'forbidden' });
