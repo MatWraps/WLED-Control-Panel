@@ -56,7 +56,7 @@
   const snapV = n => (L.snap ? U.snap(n) : Math.round(n * 100) / 100);
 
   // ---------- Data ----------
-  const devices = () => (window.PanelApp?.S.devices || []);
+  const devices = () => (window.PanelApp?.S.devices || []).filter(d => d.role !== 'sound'); // sound sources have no lights to place
   const stateOf = id => window.PanelApp?.S.states.get(id);
   const segInfo = it => (stateOf(it.deviceId)?.seg || []).find(s => s.id === it.segId);
   const devOf = id => devices().find(d => d.id === id);
@@ -944,6 +944,12 @@
     if (L.data.photo) await loadPhoto();
     // Make sure we know every device's segments before placing them.
     await window.PanelApp.refreshStates();
+    // A controller marked as a sound source has no lights: drop props placed for it before it was marked.
+    const sound = new Set((window.PanelApp?.S.devices || []).filter(d => d.role === 'sound').map(d => d.id));
+    const before = L.data.items.length;
+    L.data.items = L.data.items.filter(i => !sound.has(i.deviceId));
+    for (const id of sound) delete L.data.controllers[id];
+    if (L.data.items.length !== before) markDirty();
     const added = reconcile();
     const rescued = rescueLost();
     if (rescued) window.PanelApp.toast(`Brought ${rescued} lost prop(s) back into the yard.`);

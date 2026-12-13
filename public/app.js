@@ -58,6 +58,12 @@ const S = {
   drive: null, // from api/drive: is each controller running its own effect (native) or being streamed?
 };
 
+// A sound source: a controller with a microphone and no lights that only sends sound to the others (issue #20).
+// It gets a simple card and is left out of everything that drives lights.
+const isSound = d => (typeof d === 'string' ? S.devices.find(x => x.id === d) : d)?.role === 'sound';
+const lightDevices = () => S.devices.filter(d => !isSound(d));
+S.listeners = new Map(); // sound source id -> { at, data } from api/devices/:id/listeners
+
 async function loadAll() {
   [S.devices, S.groups] = await Promise.all([api('devices'), api('groups')]);
   renderHome();
@@ -71,6 +77,19 @@ async function refreshStates() {
     catch { d.online = false; }
   }));
   renderHome();
+  loadListeners();
+}
+
+// Who is listening to each sound source. Asks every controller, so at most every 30 s.
+async function loadListeners(force) {
+  const due = S.devices.filter(d => isSound(d) && d.online !== false && (force || Date.now() - (S.listeners.get(d.id)?.at || 0) > 30e3));
+  if (!due.length) return;
+  await Promise.all(due.map(async d => {
+    try { S.listeners.set(d.id, { at: Date.now(), data: await api(`devices/${d.id}/listeners`) }); }
+    catch (e) { S.listeners.set(d.id, { at: Date.now(), error: e.message }); }
+  }));
+  if (!S.cur) renderHome();
+  else if (S.cur.type === 'device' && due.some(d => d.id === S.cur.id)) renderSoundRole(S.devices.find(d => d.id === S.cur.id));
 }
 
 // ---------- Native vs streamed ----------
@@ -118,7 +137,7 @@ function renderDriveChip() {
 }
 function renderDriveNote() {
   const box = $('#driveNote');
-  if (!S.cur || !S.drive) return box.classList.add('hidden');
+  if (!S.cur || !S.drive || (S.cur.type === 'device' && isSound(S.cur.id))) return box.classList.add('hidden'); // a sound source has no lights to drive
   const ids = S.cur.type === 'device' ? [S.cur.id] : (S.groups.find(g => g.id === S.cur.id)?.members || []);
   const m = driveOf(ids);
   if (!m) return box.classList.add('hidden');
@@ -174,7 +193,7 @@ function renderHome() {
   grpWrap.replaceChildren(...S.groups.map(groupCard));
   $('#devicesEmpty').classList.toggle('hidden', S.devices.length > 0);
   $('#groupsEmpty').classList.toggle('hidden', S.groups.length > 0);
-  if (!S.cur) liveWatch(S.devices.filter(d => d.online !== false).map(d => d.id));
+  if (!S.cur) liveWatch(lightDevices().filter(d => d.online !== false).map(d => d.id));
   renderQuick();
 }
 
@@ -200,7 +219,32 @@ function briSlider(value, onInput) {
   return r;
 }
 
+// What a sound source is doing, in one line: "Sending sound to 3 controllers".
+function soundLine(d) {
+  const L = S.listeners.get(d.id);
+  if (d.online === false) return '';
+  if (!L) return 'Checking who is listening...';
+  if (L.error) return "Couldn't read its sound settings";
+  const x = L.data;
+  if (!x.me?.supported) return 'No AudioReactive support in this firmware';
+  if (!x.sending) return 'Not sending sound: set its audio role to Master';
+  const n = x.listening.length;
+  return n ? `Sending sound to ${n} controller(s)` : 'Sending sound, but no controller is listening yet';
+}
+
+function soundCard(d) {
+  const selCls = S.selecting ? ' sel-skip' : ''; // not a light, so not selectable
+  return el('div', { class: 'card sound-card' + (d.online === false ? ' offline' : '') + selCls, onclick: () => S.selecting ? null : openSheet('device', d.id) },
+    el('div', { class: 'head' },
+      el('div', { class: 'name-wrap' }, el('div', { class: 'name', title: d.name }, d.name),
+        el('button', { class: 'rename', title: 'Rename', 'aria-label': 'Rename', onclick: e => { e.stopPropagation(); renameFlow('device', d.id); } }, '✎')),
+      d.online === false ? el('span', { class: 'badge' }, 'offline') : el('span', { class: 'snd-badge', title: 'Has a microphone and no lights. It sends sound to your other controllers.' }, '🎤 Sound source')),
+    el('div', { class: 'meta' }, `${d.ip} · no LEDs`),
+    el('div', { class: 'meta snd-line' }, soundLine(d)));
+}
+
 function deviceCard(d) {
+  if (isSound(d)) return soundCard(d);
   const st = S.states.get(d.id);
   const colors = deviceColors(st);
   const fxName = st && S.fxNames?.[d.id]?.[st.seg?.[0]?.fx];
@@ -218,7 +262,7 @@ function deviceCard(d) {
 }
 
 function groupCard(g) {
-  const members = g.members.map(id => S.devices.find(d => d.id === id)).filter(Boolean);
+  const members = g.members.map(id => S.devices.find(d => d.id === id)).filter(d => d && !isSound(d)); // a sound source has no lights to show
   const states = members.map(m => S.states.get(m.id)).filter(Boolean);
   const anyOn = states.some(s => s.on);
   const avgBri = states.length ? Math.round(states.reduce((a, s) => a + s.bri, 0) / states.length) : 128;
@@ -302,12 +346,14 @@ async function openSheet(type, id) {
     }
   } catch (e) { return toast(e.message, true); }
   S.cur = { type, id, full, seg: 'all' };
-  const watchIds = type === 'device' ? [id] : S.groups.find(x => x.id === id).members;
+  const sound = type === 'device' && isSound(id);
+  $('#sheet').classList.toggle('sound-src', sound); // a sound source only gets the Device tab
+  const watchIds = type === 'device' ? (sound ? [] : [id]) : S.groups.find(x => x.id === id).members.filter(m => !isSound(m));
   liveWatch(watchIds);
   $('#bigPreview').dataset.liveBig = watchIds.join(',');
-  loadAudioEffects(type === 'device' ? id : watchIds[0]);
+  if (watchIds.length) loadAudioEffects(watchIds[0]);
   loadHardware(watchIds.filter(x => !S.hw.has(x)));
-  if (type === 'device') loadHardware([id]);
+  if (type === 'device' && !sound) loadHardware([id]);
   if (type === 'device') { S.fxNames ||= {}; S.fxNames[id] = full.effects; }
   $('#sheet').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -316,7 +362,7 @@ async function openSheet(type, id) {
   $('#tabDeviceBtn').classList.toggle('hidden', !isDev);
   $('#tabGroupBtn').classList.toggle('hidden', isDev);
   $('#tabMatrixBtn').classList.toggle('hidden', !isMatrixSheet());
-  showTab('color');
+  showTab(sound ? 'device' : 'color');
   renderSheet();
   renderDriveNote(); refreshDrive();
 }
@@ -341,7 +387,7 @@ function showTab(name) {
   $('#sheet .preview-wrap')?.classList.toggle('hidden', name === 'matrix'); // the Matrix tab has its own grid preview
   if (name === 'scenes') renderScenes();
   if (name === 'group') loadGroupAudio();
-  if (name === 'device') { loadDeviceAudio(); renderHardware(); }
+  if (name === 'device') { loadDeviceAudio(); if (!isSound(S.cur.id)) renderHardware(); }
   if (name === 'matrix') { $('#tabMatrixBtn').classList.remove('hidden'); window.PanelMatrix?.open(S.cur.id); }
 }
 
@@ -350,7 +396,7 @@ function renderSheet() {
   if (type === 'device') {
     const d = S.devices.find(x => x.id === id);
     $('#sheetName').value = d.name;
-    $('#sheetSub').textContent = `${d.ip} · ${full.info.leds?.count ?? '?'} LEDs · WLED ${full.info.ver ?? ''}`;
+    $('#sheetSub').textContent = isSound(d) ? `${d.ip} · 🎤 Sound source (no LEDs) · WLED ${full.info.ver ?? ''}` : `${d.ip} · ${full.info.leds?.count ?? '?'} LEDs · WLED ${full.info.ver ?? ''}`;
     renderDeviceTab(d);
   } else {
     const g = S.groups.find(x => x.id === id);
@@ -548,7 +594,7 @@ function renderGroupTab(g) {
       Object.assign(g, await api(`groups/${g.id}`, { method: 'PUT', body: { members } }));
       renderGroupTab(g);
     });
-    return el('label', {}, cb, `${d.name}`, el('span', { class: 'sub' }, ` ${d.ip}`));
+    return el('label', {}, cb, `${d.name}`, el('span', { class: 'sub' }, isSound(d) ? ` ${d.ip} · 🎤 sound source` : ` ${d.ip}`));
   }));
   const leader = $('#syncLeader');
   leader.replaceChildren(...g.members.map(id => { const d = S.devices.find(x => x.id === id); return el('option', { value: id }, d?.name || id); }));
@@ -582,10 +628,74 @@ $('#groupDelete').addEventListener('click', async () => {
 // ---------- Device tab ----------
 function renderDeviceTab(d) {
   const i = S.cur.full.info;
-  const rows = [['IP', d.ip], ['Server description', i.name], ['mDNS name', d.mdnsName], ['MAC', i.mac], ['WLED version', i.ver], ['LEDs', i.leds?.count], ['RGBW', i.leds?.rgbw ? 'yes' : 'no'],
+  const lit = !isSound(d); // a sound source has no LEDs to describe
+  const rows = [['IP', d.ip], ['Server description', i.name], ['mDNS name', d.mdnsName], ['MAC', i.mac], ['WLED version', i.ver], ['LEDs', lit ? i.leds?.count : null], ['RGBW', lit ? (i.leds?.rgbw ? 'yes' : 'no') : null],
     ['Chip', i.arch], ['Wi-Fi signal', i.wifi?.signal != null ? i.wifi.signal + '%' : null], ['Found by', d.source]];
   $('#devInfo').replaceChildren(...rows.filter(r => r[1] != null).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))]));
   $('#devOpen').href = d.ip.startsWith('http') ? d.ip : `http://${d.ip}`;
+  renderSoundRole(d);
+}
+
+// "Sound source (no LEDs)": the switch, and for a sound source, who is listening to it.
+function renderSoundRole(d, audio) {
+  const box = $('#devRole');
+  if (!box || S.cur?.id !== d.id) return;
+  const sound = isSound(d);
+  const cb = el('input', { type: 'checkbox', checked: sound, onchange: e => setSoundRole(d, e.target.checked) });
+  const parts = [el('label', { class: 'chk' }, cb, ' ', el('b', {}, 'Sound source (no LEDs)')),
+    el('p', { class: 'hint' }, 'Tick this for a controller that has a microphone and no lights of its own, and only sends sound to your other controllers. It then gets a simple card, and All lights, groups, scenes, schedules, Big show and My house leave it out.')];
+  if (!sound && audio?.role === 'send' && d.soundHint !== 'dismissed') {
+    parts.unshift(el('div', { class: 'snd-suggest' },
+      el('span', {}, '🎤 This controller sends sound to the others. If it has no lights of its own, mark it as a sound source.'),
+      el('button', { class: 'btn primary xs', onclick: () => setSoundRole(d, true) }, 'Mark as sound source'),
+      el('button', { class: 'btn ghost xs', onclick: async () => { d.soundHint = 'dismissed'; renderSoundRole(d); api(`devices/${d.id}`, { method: 'PATCH', body: { soundHint: 'dismissed' } }).catch(() => {}); } }, 'It has lights')));
+  }
+  if (sound) {
+    const L = S.listeners.get(d.id), x = L?.data;
+    parts.push(el('h3', {}, 'Who is listening'));
+    if (!L) parts.push(el('p', { class: 'hint' }, 'Checking who is listening...'));
+    else if (L.error) parts.push(el('p', { class: 'hint' }, `Couldn't read its sound settings (${L.error}).`));
+    else {
+      parts.push(el('p', { class: 'hint' }, x.sending ? `Sends sound on port ${x.port}. Controllers set to receive on that port follow it.` : 'It is not sending sound yet: set its Audio role below to "Master: send sound to others".'));
+      parts.push(el('div', { class: 'audio-status' }, x.listening.length
+        ? x.listening.map(r => el('div', { class: 'audio-row' }, el('span', { class: 'nm' }, r.name), el('span', { class: 'role receive' }, 'Listening'), el('span', { class: 'src' }, r.receiving ? 'Getting sound now' : 'Set to receive, no sound arriving yet')))
+        : [el('div', { class: 'hint' }, 'No controller is listening yet.')]));
+      const free = x.others.filter(r => !r.offline && r.supported);
+      if (x.sending && free.length) {
+        parts.push(el('div', { class: 'row wrap' },
+          el('span', { class: 'hint' }, `Not listening: ${free.map(r => r.name).join(', ')}`),
+          el('button', { class: 'btn ghost xs', onclick: () => listenAll(d, free) }, 'Make them all listen')));
+      }
+      const off = x.others.filter(r => r.offline).length + x.others.filter(r => !r.offline && r.supported === false).length;
+      if (off) parts.push(el('p', { class: 'hint' }, `${off} other controller(s) are offline or have no sound support.`));
+    }
+    parts.push(el('div', { class: 'row' }, el('button', { class: 'btn ghost xs', onclick: () => loadListeners(true) }, '↻ Check again')));
+  }
+  box.replaceChildren(...parts);
+}
+
+async function setSoundRole(d, on) {
+  try {
+    const r = await api(`devices/${d.id}`, { method: 'PATCH', body: { role: on ? 'sound' : null } });
+    Object.assign(d, r);
+    if (!on) delete d.role;
+    toast(on ? `${d.name} is now a sound source` : `${d.name} is a light again`);
+    const id = d.id;
+    closeSheet(); await loadAll(); openSheet('device', id).then(() => showTab('device'));
+  } catch (e) { toast(e.message, true); }
+}
+
+// Set these controllers to receive this sound source's sound (same as Follower in their own Audio role).
+async function listenAll(d, rows) {
+  const port = S.listeners.get(d.id)?.data?.port;
+  const out = await Promise.all(rows.map(async r => {
+    try { await api(`devices/${r.id}/audio`, { method: 'POST', body: { role: 'receive', port } }); return { id: r.id, name: r.name, ok: true }; }
+    catch (e) { return { id: r.id, name: r.name, ok: false, error: e.message }; }
+  }));
+  const bad = out.filter(r => !r.ok);
+  if (bad.length) window.PanelResults?.show({ key: 'listen', title: "Some controllers didn't take the setting", results: out });
+  else toast(`${out.length} controller(s) now listen to ${d.name}`);
+  setTimeout(() => loadListeners(true), 1500);
 }
 $('#devDelete').addEventListener('click', async () => {
   const d = S.devices.find(x => x.id === S.cur.id);
@@ -1114,7 +1224,7 @@ async function loadGroupAudio() {
     const tag = st?.hasMic ? ' (mic)' : st?.supported === false ? ' (no audio support)' : '';
     return el('option', { value: id, disabled: st?.supported === false }, (d?.name || id) + tag);
   }));
-  const pick = g.audioSync?.master || statuses.find(([, st]) => st?.role === 'send')?.[0] || statuses.find(([, st]) => st?.hasMic)?.[0];
+  const pick = g.audioSync?.master || g.members.find(m => isSound(m)) || statuses.find(([, st]) => st?.role === 'send')?.[0] || statuses.find(([, st]) => st?.hasMic)?.[0];
   if (pick) sel.value = pick;
   if (g.audioSync?.port) $('#audioPort').value = g.audioSync.port;
   $('#audioStatus').replaceChildren(...statuses.map(([id, st]) => audioRow(S.devices.find(x => x.id === id), st)));
@@ -1145,15 +1255,18 @@ async function loadDeviceAudio() {
   if (!d) return;
   let st;
   try { st = await api(`devices/${d.id}/audio`); } catch (e) { st = { error: e.message }; }
+  if (S.cur?.id !== d.id) return;
   $('#devAudio').replaceChildren(audioRow(d, st));
   $('#devAudioCtl').classList.toggle('hidden', !st?.supported);
   if (st?.role) $('#devAudioRole').value = st.role;
+  if (!isSound(d) && st?.role === 'send') renderSoundRole(d, st); // suggest marking it a sound source
 }
 $('#devAudioApply').addEventListener('click', async () => {
   try {
     await api(`devices/${S.cur.id}/audio`, { method: 'POST', body: { role: $('#devAudioRole').value } });
     toast('Audio role saved');
     setTimeout(loadDeviceAudio, 1200);
+    if (isSound(S.cur.id)) setTimeout(() => loadListeners(true), 1500);
   } catch (e) { toast(e.message, true); }
 });
 
@@ -1184,7 +1297,7 @@ $('#allBri').addEventListener('input', e => throttled('allbri', () => bulk('all'
 const STOP = new Set(['wled', 'the', 'and', 'of', 'led', 'leds', 'light', 'lights', 'strip', 'controller', '1', '2', '3', '4', '5']);
 function suggestGroups() {
   const byWord = new Map();
-  for (const d of S.devices) {
+  for (const d of lightDevices()) {
     const words = new Set(d.name.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)));
     for (const w of words) byWord.set(w, [...(byWord.get(w) || []), d.id]);
   }
@@ -1197,7 +1310,7 @@ function suggestGroups() {
     const name = w[0].toUpperCase() + w.slice(1) + (w.endsWith('s') ? '' : 's');
     out.push({ name, ids, key });
   }
-  const all = S.devices.map(d => d.id);
+  const all = lightDevices().map(d => d.id);
   if (all.length > 1 && !existing.has([...all].sort().join(','))) out.push({ name: 'Everything', ids: all, key: 'all' });
   return out.sort((a, b) => b.ids.length - a.ids.length).slice(0, 8);
 }
@@ -1234,7 +1347,7 @@ function setSelecting(on) {
 }
 $('#btnSelect').addEventListener('click', () => setSelecting(!S.selecting));
 $('#selDone').addEventListener('click', () => setSelecting(false));
-$('#selAll').addEventListener('click', () => { S.devices.forEach(d => S.selected.add(d.id)); updateSelBar(); renderHome(); });
+$('#selAll').addEventListener('click', () => { lightDevices().forEach(d => S.selected.add(d.id)); updateSelBar(); renderHome(); });
 $('#selOn').addEventListener('click', () => bulk([...S.selected], { on: true }));
 $('#selOff').addEventListener('click', () => bulk([...S.selected], { on: false }));
 $('#selBri').addEventListener('input', e => throttled('selbri', () => bulk([...S.selected], { on: true, bri: Number(e.target.value) }), 200));
@@ -1249,7 +1362,7 @@ $('#selGroup').addEventListener('click', async () => {
 
 // ---------- Hooks for the layout view ----------
 window.PanelApp = {
-  S, Live, loadAll, refreshDrive, scanReport, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
+  S, Live, isSound, lightDevices, loadAll, refreshDrive, scanReport, liveWatch, refreshStates, openSheet, toast, el, send, segPatch, setLedStyle, showTab, dialog,
   selectSegment(segId) { if (!S.cur) return; S.cur.seg = segId; renderSheetState(); },
 };
 $('#btnLayout').addEventListener('click', () => window.PanelLayout.open());
