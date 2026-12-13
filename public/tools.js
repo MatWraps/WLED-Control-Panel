@@ -27,10 +27,11 @@
     document.body.style.overflow = 'hidden';
     setTab(tab);
   }
-  function close() {
+  function close(toSettings = false) {
     $('#schedView').classList.add('hidden');
     document.body.style.overflow = '';
     window.PanelSchedule?.hide(); clearInterval(T.perfTimer);
+    window.PanelNav?.toolsClosed(toSettings);
   }
   function setTab(tab) {
     T.tab = tab;
@@ -358,9 +359,9 @@
     $('#btnSched').addEventListener('click', () => open('sched'));
     $('#btnPerf').addEventListener('click', () => open('perf'));
     $('#btnBackup').addEventListener('click', () => open('backup'));
-    $('#schedClose').addEventListener('click', close);
+    $('#schedClose').addEventListener('click', () => close(true));
     document.querySelectorAll('#toolsTabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.v)));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#schedView').classList.contains('hidden') && !document.querySelector('dialog[open]')) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#schedView').classList.contains('hidden') && !document.querySelector('dialog[open]')) close(true); });
     $('#perfRefresh').addEventListener('click', () => loadPerf(true));
     $('#perfFix').addEventListener('click', () => setTab('fix'));
     $('#fixRefresh').addEventListener('click', () => loadFix(true));
