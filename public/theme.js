@@ -271,8 +271,8 @@
   // ---------------- Settings UI ----------------
   function save() { localStorage.setItem(KEY, JSON.stringify(settings)); apply(); }
 
-  function openSettings() {
-    const dlg = document.getElementById('themeDlg');
+  // Fills the Look and feel menus on the Settings page (settings.js calls this every time it opens).
+  function fill() {
     const sel = document.getElementById('themeSel');
     sel.replaceChildren(new Option(`Automatic (by date): ${THEMES[autoTheme(nowFn())].label}`, 'auto'),
       ...Object.entries(THEMES).map(([id, t]) => new Option(`${t.icon} ${t.label}`, id)));
@@ -282,11 +282,15 @@
     ms.options[1].textContent = sun?.sunset ? `By time of day (dark from sunset, ${sun.sunset}, to sunrise, ${sun.sunrise})` : 'By time of day (dark after sunset)';
     ms.value = settings.mode;
     document.getElementById('motionSel').value = settings.motion;
-    dlg.showModal();
+  }
+  function openSettings() {
+    if (window.PanelSettings) return window.PanelSettings.open('look');
+    fill();
   }
 
   function init() {
     document.getElementById('themePill')?.addEventListener('click', openSettings);
+    fill();
     for (const [id, key] of [['themeSel', 'theme'], ['modeSel', 'mode'], ['motionSel', 'motion']]) {
       document.getElementById(id)?.addEventListener('change', e => { settings[key] = e.target.value; current = null; save(); });
     }
@@ -301,6 +305,6 @@
     reduce.addEventListener?.('change', () => { current = null; apply(); });
   }
 
-  window.PanelTheme = { THEMES, apply, settings, openSettings };
+  window.PanelTheme = { THEMES, apply, settings, openSettings, fill };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

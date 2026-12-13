@@ -100,7 +100,7 @@
         <button data-tab="effects">Effects</button>
         <button data-tab="palettes">Palettes</button>
         <button data-tab="scenes">Themes</button>
-        <button data-tab="matrix" id="tabMatrixBtn" class="hidden" title="Pictures, GIFs and 2D effects for this matrix panel">🖼 Matrix</button>
+        <button data-tab="matrix" id="tabMatrixBtn" class="hidden adv" title="Pictures, GIFs and 2D effects for this matrix panel">🖼 Matrix</button>
         <button data-tab="segments" id="tabSegBtn">Segments</button>
         <button data-tab="group" id="tabGroupBtn">Group</button>
         <button data-tab="device" id="tabDeviceBtn">Device</button>
@@ -161,6 +161,7 @@
       <section class="tab hidden" id="tab-group">
         <h3>Members</h3>
         <div id="groupMembers" class="checklist"></div>
+        <div class="adv">
         <h3>Sync mode</h3>
         <p class="hint"><b>Panel sync</b> (default): this app sends every change to all members at once. Works with any mix of controllers.<br>
           <b>WLED native sync</b>: one leader broadcasts its state over UDP and the others follow, even when this app is closed. Best for effects that should stay in step.</p>
@@ -184,6 +185,7 @@
           <button id="audioPc" class="btn ghost" title="No mic on a controller? Use this computer's sound instead">🖥 Use this computer's sound</button>
         </div>
         <div id="audioStatus" class="audio-status"></div>
+        </div>
         <h3>Danger zone</h3>
         <button id="groupDelete" class="btn danger">Delete group</button>
       </section>
@@ -191,6 +193,7 @@
       <section class="tab hidden" id="tab-device">
         <dl id="devInfo" class="info"></dl>
         <div class="row"><button id="devRename" class="btn ghost">Rename controller</button></div>
+        <div class="adv">
         <h3>LED hardware</h3>
         <p class="hint">Read from the controller's LED settings. The preview draws each output to look like this hardware. Change the look if the guess is wrong.</p>
         <div id="devHw" class="audio-status"></div>
@@ -204,6 +207,7 @@
             <option value="receive">Follower: receive sound</option>
           </select>
           <button id="devAudioApply" class="btn ghost">Apply</button>
+        </div>
         </div>
         <div class="row wrap">
           <a id="devOpen" class="btn ghost" target="_blank" rel="noopener">Open WLED web UI</a>
@@ -225,38 +229,61 @@
     </form>
   </dialog>
 
-  <dialog id="themeDlg">
-    <form method="dialog">
-      <h3>Look and feel</h3>
-      <label class="field">Language
-        <select id="langSel"><option value="auto">Automatic (same as this device)</option></select>
-      </label>
-      <label class="field">Lengths
-        <select id="unitSel">
-          <option value="auto">Automatic (follows the language)</option>
-          <option value="ft">Feet (ft)</option>
-          <option value="m">Meters (m)</option>
-        </select>
-      </label>
-      <label class="field">Theme<select id="themeSel"></select></label>
-      <label class="field">Light or dark
-        <select id="modeSel">
-          <option value="system">Match my device</option>
-          <option value="auto">By time of day (dark after sunset)</option>
-          <option value="light">Always light</option>
-          <option value="dark">Always dark</option>
-        </select>
-      </label>
-      <label class="field">Background animation
-        <select id="motionSel">
-          <option value="on">On</option>
-          <option value="off">Off (saves battery)</option>
-        </select>
-      </label>
-      <p class="hint">Automatic picks the holiday when one is close (Christmas, Halloween, 4th of July and more), otherwise the season. These settings are saved on this device only.</p>
-      <div class="dlg-actions"><button value="ok" class="btn primary">Done</button></div>
-    </form>
-  </dialog>
+  <!-- Settings (settings.js): one place for the panel's own options, and the Advanced options switch -->
+  <div id="settingsView" class="sched-view hidden">
+    <div class="sched-inner set-inner">
+      <div class="sched-head"><button id="settingsClose" class="icon-btn" aria-label="Back">&#8592;</button>
+        <h2 class="sn-title">⚙ Settings</h2><span class="grow"></span></div>
+      <div class="card sched-card set-card" id="setAdvCard">
+        <div class="set-row">
+          <div class="grow"><h3>Advanced options</h3>
+            <p class="hint">Off keeps the menu to the everyday basics: Home, Scenes, Themes, Music, Schedules and groups. Turn it on to also show the tools for whole-house shows and fine-tuning: My house, Big show, Create, Matrix &amp; GIFs, Map lights, Health, Home Assistant, segment options, sync and audio settings, and how each controller is driven.</p>
+            <p class="hint">Turning it off only hides things. Scenes and schedules that use a hidden tool keep working.</p></div>
+          <label class="switch big" title="Show advanced options"><input type="checkbox" id="setAdvanced"><span></span></label>
+        </div>
+      </div>
+      <div class="card sched-card set-card">
+        <h3>Look and feel</h3>
+        <div class="set-fields">
+          <label class="field">Language
+            <select id="langSel"><option value="auto">Automatic (same as this device)</option></select>
+          </label>
+          <label class="field">Lengths
+            <select id="unitSel">
+              <option value="auto">Automatic (follows the language)</option>
+              <option value="ft">Feet (ft)</option>
+              <option value="m">Meters (m)</option>
+            </select>
+          </label>
+          <label class="field">Theme<select id="themeSel"></select></label>
+          <label class="field">Light or dark
+            <select id="modeSel">
+              <option value="system">Match my device</option>
+              <option value="auto">By time of day (dark after sunset)</option>
+              <option value="light">Always light</option>
+              <option value="dark">Always dark</option>
+            </select>
+          </label>
+          <label class="field">Background animation
+            <select id="motionSel">
+              <option value="on">On</option>
+              <option value="off">Off (saves battery)</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">Automatic picks the holiday when one is close (Christmas, Halloween, 4th of July and more), otherwise the season. Look and feel is saved on this device only, so every phone and computer can choose its own.</p>
+      </div>
+      <div class="card sched-card set-card">
+        <h3>Your panel</h3>
+        <div class="set-links" id="setLinks"></div>
+      </div>
+      <div class="card sched-card set-card">
+        <h3>Help</h3>
+        <div class="set-links" id="setHelp"></div>
+      </div>
+      <p class="hint set-ver" id="setVersion"></p>
+    </div>
+  </div>
 
   <!-- 3D property layout -->
   <div id="layoutView" class="layout-view hidden">
@@ -265,9 +292,9 @@
       <b>My house</b>
       <span id="layoutSaved" class="sub"></span>
       <span style="flex:1"></span>
-      <button id="lvShow" class="btn primary" title="Run one big effect across every prop in the layout">▶ Big show</button>
-      <button id="lvStudio" class="btn ghost lv-tool" title="Paint your own effects LED by LED, presets and playlists">🎨 Create</button>
-      <button id="lvMap" class="btn ghost lv-tool" title="Film the house while the lights flash patterns, and every LED is placed where it really is">📷 Map lights</button>
+      <button id="lvShow" class="btn primary adv" title="Run one big effect across every prop in the layout">▶ Big show</button>
+      <button id="lvStudio" class="btn ghost lv-tool adv" title="Paint your own effects LED by LED, presets and playlists">🎨 Create</button>
+      <button id="lvMap" class="btn ghost lv-tool adv" title="Film the house while the lights flash patterns, and every LED is placed where it really is">📷 Map lights</button>
       <div class="seg-toggle lv-cams" title="Camera angle (only changes how you look at the yard)">
         <button id="lv3d">3D</button><button id="lvTop">Top</button><button id="lvFront">Front</button><button id="lvPhoto">Photo</button>
       </div>
@@ -448,6 +475,7 @@
   <script src="matrix.js"></script>
   <script src="nav.js"></script>
   <script src="updates.js"></script>
+  <script src="settings.js"></script>
   <script src="tips.js"></script>
 </body>
 </html>

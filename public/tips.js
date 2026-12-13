@@ -13,7 +13,7 @@
     { id: 'welcome', target: '.brand h1', scope: '#home', title: 'Welcome to WLED Panel',
       text: 'A few tips like this one will explain what each part is for, the first time you see it. Hide them any time, and bring them back with the ? button.' },
     { id: 'nav', target: '#sideNav, #bottomNav', scope: '#home', title: 'The menu, sorted by goal',
-      text: 'Light it up is for everyday use. Design is for whole-house shows and only needs setting up once. Automate runs things on a timer. Setup and care is for when something needs fixing.' },
+      text: 'Light it up is for everyday use. Design is for whole-house shows and only needs setting up once. Automate runs things on a timer. Setup and care is for when something needs fixing, and for Settings.' },
     { id: 'quick', target: '#allOn', scope: '#home', title: 'Everyday control',
       text: 'Turn everything on or off and set overall brightness here. Most days this row is all you need.' },
     { id: 'cards', target: '#devices .card, #groups .card', scope: '#home', title: 'Tap a card for more',
@@ -30,8 +30,8 @@
       text: 'Place your lights on a 3D model of your house. You only need it for Big show, Create and Map lights, which treat the whole house as one picture.' },
     { id: 'sched', target: '[data-nav="sched"]', scope: '#home', title: 'Schedules',
       text: 'Turn a scene on at sunset and the lights off at bedtime, without the panel open in a browser.' },
-    { id: 'care', target: '[data-nav="perf"]', scope: '#home', title: 'Health and Backups',
-      text: 'Health shows WiFi, memory and power if something acts up. Backups let you roll a controller back after a change goes wrong.' },
+    { id: 'settings', target: '#sideNav [data-nav="settings"]', scope: '#home', title: 'Settings',
+      text: 'Language, look, backups, remote access and updates live here. Want Big show, Create, mapping and the other power tools? Turn on Advanced options in Settings.' },
     { id: 'add', target: '#btnAddMenu', scope: '#home', title: 'Adding things',
       text: 'Find new controllers, add one by IP address if a scan misses it, or make a group here.' },
 
@@ -140,10 +140,11 @@
       ['♫', 'Music', 'Lights react to music this computer hears or plays.', 'music'],
     ]],
     ['Design (optional)', [
-      ['🏡', 'My house', 'Place lights on a 3D yard. Needed for the three below.', 'house'],
-      ['▶', 'Big show', 'One effect across the whole house as one picture.', 'show'],
-      ['🖌', 'Create', 'Paint your own animations, then ☆ to keep them as scenes.', 'create'],
-      ['📷', 'Map lights', 'Film the house to place every LED exactly.', 'map'],
+      ['🧰', 'More tools', 'Turn on Advanced options in Settings for whole-house shows, pictures and mapping.', 'tools', 'simple'],
+      ['🏡', 'My house', 'Place lights on a 3D yard. Needed for the three below.', 'house', 'adv'],
+      ['▶', 'Big show', 'One effect across the whole house as one picture.', 'show', 'adv'],
+      ['🖌', 'Create', 'Paint your own animations, then ☆ to keep them as scenes.', 'create', 'adv'],
+      ['📷', 'Map lights', 'Film the house to place every LED exactly.', 'map', 'adv'],
     ]],
     ['Automate', [
       ['⏰', 'Schedules', 'A scene at sunset, lights off at bedtime.', 'sched'],
@@ -153,9 +154,8 @@
       ['🧭', 'Setup guide', 'Find, name and place your lights, step by step.', 'setup'],
       ['📡', 'Scan / Add IP', 'Find controllers, or add one by address.', 'scan'],
       ['👥', 'New group', 'Control several controllers as one, every day.', '#btnGroup'],
-      ['📈', 'Health', 'WiFi, memory and power when something acts up.', 'perf'],
-      ['🛟', 'Backups', 'Save settings and roll back a bad change.', 'backup'],
-      ['🔒', 'Remote access', 'Use the panel safely when you are away from home.', 'remote'],
+      ['📈', 'Health', 'WiFi, memory and power when something acts up.', 'perf', 'adv'],
+      ['⚙', 'Settings', 'Look and feel, backups, remote access, updates and Advanced options.', 'settings'],
     ]],
   ];
 
@@ -178,9 +178,9 @@
       const box = document.createElement('div');
       box.innerHTML = `<div class="help-sec"></div>`;
       box.firstChild.textContent = sec;
-      for (const [ic, name, why, go] of items) {
+      for (const [ic, name, why, go, when] of items) {
         const row = document.createElement('button');
-        row.className = 'help-item'; row.type = 'button';
+        row.className = 'help-item' + (when === 'adv' ? ' adv' : when === 'simple' ? ' simple-only' : ''); row.type = 'button';
         row.innerHTML = `<span class="help-ic"></span><span><b></b><small></small></span>`;
         row.querySelector('.help-ic').textContent = ic;
         row.querySelector('b').textContent = name;

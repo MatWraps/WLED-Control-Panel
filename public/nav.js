@@ -15,39 +15,44 @@
       ['themes', '🎨', 'Themes', 'Holiday and team ideas to try'],
       ['music', '♫', 'Music', 'Lights react to sound'],
     ]],
+    // The 5th entry says when an item shows: 'adv' only with Advanced options on (Settings),
+    // 'simple' only with it off. Hidden items keep working (a scene can still run a Big show).
     ['Design', [
-      ['house', '🏡', 'My house', 'Place lights in 3D (set up once)'],
-      ['show', '▶', 'Big show', 'One effect across the house'],
-      ['create', '🖌', 'Create', 'Paint your own effects'],
-      ['matrix', '🖼', 'Matrix & GIFs', 'Pictures, GIFs and 2D effects'],
-      ['map', '📷', 'Map lights', 'Use a camera to place LEDs'],
+      ['tools', '🧰', 'More tools', 'Whole-house shows, pictures, mapping', 'simple'],
+      ['house', '🏡', 'My house', 'Place lights in 3D (set up once)', 'adv'],
+      ['show', '▶', 'Big show', 'One effect across the house', 'adv'],
+      ['create', '🖌', 'Create', 'Paint your own effects', 'adv'],
+      ['matrix', '🖼', 'Matrix & GIFs', 'Pictures, GIFs and 2D effects', 'adv'],
+      ['map', '📷', 'Map lights', 'Use a camera to place LEDs', 'adv'],
     ]],
     ['Automate', [
       ['sched', '⏰', 'Schedules', 'On at sunset, off at bedtime'],
-      ['ha', '🔗', 'Home Assistant', 'Automations and voice'],
+      ['ha', '🔗', 'Home Assistant', 'Automations and voice', 'adv'],
     ]],
     ['Setup & care', [
       ['setup', '🧭', 'Setup guide', 'Find, name and place lights'],
       ['scan', '📡', 'Find controllers', 'Scan the network for WLED'],
-      ['perf', '📈', 'Health', 'WiFi, memory and power'],
+      ['perf', '📈', 'Health', 'WiFi, memory and power', 'adv'],
       ['fix', '🩺', 'Troubleshoot', 'What\'s wrong and what to try'],
-      ['backup', '🛟', 'Backups', 'Save and roll back settings'],
-      ['remote', '🔒', 'Remote access', 'Use it away from home'],
-      ['updates', '⬆', 'Updates', 'Get the newest version of the panel'],
+      ['settings', '⚙', 'Settings', 'Look, backups, updates, advanced'],
     ]],
   ];
-  const TITLES = Object.fromEntries(SECTIONS.flatMap(([, items]) => items.map(([k, , t]) => [k, t])));
+  // Pages reached from Settings rather than the menu still get a title.
+  const TITLES = Object.assign({ backup: 'Backups', remote: 'Remote access', updates: 'Updates' },
+    Object.fromEntries(SECTIONS.flatMap(([, items]) => items.map(([k, , t]) => [k, t]))));
   const BOTTOM = ['home', 'scenes', 'themes', 'sched'];
 
   const layoutOpen = () => visible($('#layoutView'));
   const toolsOpen = () => visible($('#schedView'));
   const sheetOpen = () => visible($('#sheet'));
   const scenesOpen = () => visible($('#scenesView'));
+  const settingsOpen = () => visible($('#settingsView'));
 
   async function closeOverlays({ keepLayout = false } = {}) {
     if (sheetOpen()) click('#sheetClose');
     if (toolsOpen()) click('#schedClose');
     if (scenesOpen()) window.PanelScenes?.close();
+    if (settingsOpen()) window.PanelSettings?.close();
     if (!keepLayout && layoutOpen()) click('#layoutClose');
     document.querySelectorAll('dialog[open]').forEach(d => { if (d.id !== 'helpDlg') d.close?.(); });
   }
@@ -88,10 +93,13 @@
     ha: () => openTools('ha'),
     scan: async () => { await closeOverlays(); click('#btnScan'); },
     updates: async () => { await closeOverlays(); window.PanelUpdates?.open(); },
+    settings: async () => { await closeOverlays(); window.PanelSettings?.open(); },
+    tools: async () => { await closeOverlays(); window.PanelSettings?.open('advanced'); },
   };
 
   function current() {
     if (scenesOpen()) return 'scenes';
+    if (settingsOpen()) return 'settings';
     if (sheetOpen() && !$('#tab-matrix')?.classList.contains('hidden')) return 'matrix';
     if (toolsOpen()) return $('#toolsTabs button.active')?.dataset.v || 'sched';
     if (layoutOpen()) {
@@ -102,9 +110,9 @@
     return 'home';
   }
 
-  function item(key, ic, label, why) {
+  function item(key, ic, label, why, when) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'nav-item'; b.dataset.nav = key;
+    b.type = 'button'; b.className = 'nav-item' + (when === 'adv' ? ' adv' : when === 'simple' ? ' simple-only' : ''); b.dataset.nav = key;
     b.innerHTML = '<span class="nav-ic"></span><span class="nav-txt"><b></b><small></small></span>';
     b.querySelector('.nav-ic').textContent = ic;
     b.querySelector('b').textContent = label;
