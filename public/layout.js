@@ -1098,12 +1098,12 @@
       const b = document.createElement('button'); b.className = 'litem';
       b.innerHTML = '<span></span><small></small>';
       b.firstChild.textContent = r.name || 'Room';
-      b.lastChild.textContent = r.pts ? 'from a floor plan' : `${U.fmt(r.w)} × ${U.fmt(r.d)}`;
+      b.lastChild.textContent = r.pts ? 'From a floor plan' : `${U.fmt(r.w)} × ${U.fmt(r.d)}`;
       b.onclick = () => { L.sel = 'room:' + r.id; zoomToRoom(r); renderInspector(); };
       list.append(b);
     }
     out.push(list, row('', btn('+ Add room', 'btn primary xs', addRoom)));
-    out.push(hint('Drag a room by its name to move it; its lights come along. Drag the white square to resize it. Upstairs rooms sit at their floor level.'));
+    out.push(hint('Drag a room by its name to move it, and its lights come along. Drag the white square to resize it. Upstairs rooms sit at their floor level.'));
     return out;
   }
   function zoomToRoom(r) {
