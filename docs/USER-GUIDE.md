@@ -505,6 +505,21 @@ More options for a selected light:
 
 **House and yard size** and **House photo (optional)** are in the panel on the right. For the photo, a straight-on daytime picture of the front works best. Set the photo's real width (in feet or meters), switch to **Photo** view, and drag lights onto it.
 
+### Indoor lights (rooms and floors)
+
+Under **Getting started**, **Where are your lights?** picks **🏠 Outside** (house box and yard), **🛋 Inside** (rooms and floors) or **Both**.
+
+Inside, the panel shows your rooms instead of a yard:
+
+1. **Add your rooms** in **Rooms and floors**: a name, width, depth and ceiling height. Rough is fine. Drag a room by its name tag to move it (its lights come along), and drag the white square in its corner to resize it.
+2. **+ Floor** adds another floor above the top one. Pick the **floor you are working on** to add its rooms and place its lights; **Only show this floor** keeps the others out of the way. Change a floor's level and its lights move with it.
+3. **Floor plan picture (optional):** upload a drawing, scan or screenshot of each floor seen from above, set its real width, and line your rooms up on it.
+4. **Put it in a room:** tap a light and pick a room and a spot: **around the ceiling** (cove), **around the floor** (toe kick or baseboard), **under the cabinets**, **behind the TV** or **up the stairs**, plus which wall. The light jumps to that spot at the right height.
+
+If a light's name mentions a room and a spot, like "Kitchen cabinets" or "Bedroom cove", the panel puts it there by itself the first time it sees it.
+
+For streamed Big shows, indoor layouts add two views: **Floor by floor** (each floor seen from above, side by side, so upstairs doesn't land on top of downstairs) and **Around the room** (effects chase around the walls of each room).
+
 My house is saved on the panel, so every phone and PC sees the same layout.
 
 ---
@@ -526,7 +541,7 @@ Big show treats your whole house as one big screen. Pick **Big show** in the men
    - **Follow a master:** whatever one controller is playing (a 2D matrix effect looks best) is stretched across all the others. Always streamed.
 
    If you pick **⚡ Each controller** with something that can only be streamed, an orange line says so and why, and the show streams instead.
-3. For streamed shows, choose **Front view** (the effect plays across the front of the house) or **Top-down** (across the yard).
+3. For streamed shows, choose **Front view** (the effect plays across the front of the house) or **Top-down** (across the yard). Indoor layouts also offer **Floor by floor** and **Around the room** (see [Indoor lights](#indoor-lights-rooms-and-floors)).
 4. Adjust **Speed**, **Intensity**, **Size** (streamed only) and **Brightness**. Changes apply live: in native mode each change is one short command per controller.
 5. Press **Start**. The badge shows **⚡ Native** or **📡 Streaming**.
 

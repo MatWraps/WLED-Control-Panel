@@ -4,6 +4,7 @@
   const $ = s => document.querySelector(s);
   const FT = 1; // saved units are always feet; public/units.js converts for display
   const U = window.Units;
+  const R = window.Rooms; // floors and rooms for indoor layouts (public/rooms.js)
   // Common LED densities (LEDs per foot) so props can be sized to their real length.
   const DENSITIES = [
     ['Permanent / track lights (108 per 100 ft)', 1.08], ['C9 bulbs, 12 in apart', 1], ['Bullet pixels, 6 in apart', 2],
@@ -15,6 +16,7 @@
   const L = {
     data: null, open: false, sel: null, hover: null, drag: null, dirty: false, saveTimer: null,
     cam: { yaw: -0.6, pitch: 0.42, dist: 75, tx: 0, ty: 4, tz: 0, fov: 0.9 },
+    floor: null, floorOnly: true, planImgs: new Map(), roomProj: [],
     snap: true, labels: true, heightMode: false, canvas: null, ctx: null, W: 0, H: 0, dpr: 1, proj: [],
   };
 
@@ -61,6 +63,37 @@
   const segInfo = it => (stateOf(it.deviceId)?.seg || []).find(s => s.id === it.segId);
   const devOf = id => devices().find(d => d.id === id);
 
+  // ---------- Inside / outside ----------
+  // place: 'outside' (house box + yard), 'inside' (floors and rooms) or 'both'.
+  const placeOf = () => L.data?.place || 'outside';
+  const indoors = () => placeOf() !== 'outside';
+  const outdoors = () => placeOf() !== 'inside';
+  const floors = () => R.floorsOf(L.data);
+  const activeFloor = () => floors().find(f => f.id === L.floor) || floors()[0];
+  const floorRooms = f => R.roomsOf(L.data).filter(r => R.floorById(L.data, r.floor).id === f.id);
+  const multiFloor = () => indoors() && floors().length > 1;
+  const floorShown = f => !multiFloor() || !L.floorOnly || f.id === activeFloor().id;
+  const offFloorPt = p => multiFloor() && L.floorOnly && R.floorAt(L.data, p.y).id !== activeFloor().id;
+  const offFloor = it => offFloorPt(anchorOf(it));
+  const newId = pre => pre + Math.random().toString(36).slice(2, 8);
+  function ensureFloors() {
+    if (!Array.isArray(L.data.floors) || !L.data.floors.length) L.data.floors = [{ ...R.DEFAULT_FLOOR }];
+    if (!Array.isArray(L.data.rooms)) L.data.rooms = [];
+    if (!L.data.floors.some(f => f.id === L.floor)) L.floor = floors()[0].id;
+  }
+  // Middle and size of the rooms on a floor (or a sensible patch when there are none yet).
+  function floorBox(f) {
+    const P = floorRooms(f).flatMap(r => R.outline(r));
+    if (!P.length) return { x: 0, z: 0, w: 30, d: 24 };
+    const xs = P.map(p => p.x), zs = P.map(p => p.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
+  }
+  function lookAtFloor(f = activeFloor()) {
+    const b = floorBox(f);
+    Object.assign(L.cam, { tx: b.x, tz: b.z, ty: f.y + 3, dist: Math.max(25, Math.min(200, Math.max(b.w, b.d) * 2)) });
+  }
+
   function guessShape(name) {
     const n = name.toLowerCase();
     if (/tree/.test(n)) return 'tree';
@@ -71,7 +104,7 @@
     return 'line';
   }
 
-  function newItemFor(d, seg, slot, roofPart) {
+  function outdoorItem(d, seg, slot, roofPart) {
     const name = seg.n || (d && (stateOf(d.id)?.seg?.length > 1) ? `${d.name} · Seg ${seg.id}` : d?.name || 'Prop');
     const shape = guessShape(`${seg.n || ''} ${d?.name || ''}`);
     const n = Math.max(1, (seg.stop - seg.start) || 1);
@@ -95,6 +128,27 @@
     return { ...base, c: v(x0, 3, z0) };
   }
 
+  // Inside, a new prop goes into the room its name mentions (or a room on this floor), and lands in the spot its
+  // name suggests: "Kitchen cabinets" under the kitchen cabinets, "Bedroom cove" around the bedroom ceiling.
+  function newItemFor(d, seg, slot, roofPart) {
+    const it = outdoorItem(d, seg, slot, roofPart);
+    if (!indoors() || (roofPart && outdoors())) return it;
+    const room = R.guessRoom(L.data, it.name), where = R.guessSpot(it.name);
+    if (placeOf() === 'both' && !room && !where) return it; // outside, unless the name says it's indoors
+    const f = room ? R.floorById(L.data, room.floor) : activeFloor();
+    const list = floorRooms(f), here = room || list[slot % Math.max(1, list.length)] || null;
+    if (here && where) {
+      const s = R.spot(L.data, here, where, null);
+      if (s) { delete it.c; Object.assign(it, { shape: 'line', a: s.a, b: s.b }); if (s.mid) it.mid = s.mid; return it; }
+    }
+    // Otherwise stand it in the room (or on this floor), keeping its shape.
+    const c = here ? R.centroid(R.outline(here)) : { x: -10 + (slot % 5) * 5, z: Math.floor(slot / 5) * 5 };
+    const a = anchorOf(it), lift = it.shape === 'tree' || it.shape === 'arc' ? 0 : 3;
+    const dx = c.x + ((slot % 3) - 1) * 2 - a.x, dz = c.z - a.z, dy = f.y + lift - a.y;
+    for (const [, hp] of handlesOf(it)) { hp.x = Math.round((hp.x + dx) * 100) / 100; hp.y = Math.max(0, Math.round((hp.y + dy) * 100) / 100); hp.z = Math.round((hp.z + dz) * 100) / 100; }
+    return it;
+  }
+
   function defaultLayout() {
     return { version: 1, units: 'ft', house: { x: 0, z: -8, w: 44, d: 30, h: 10, roof: 8, rotY: 0, show: true }, ground: { w: 120, d: 90 }, items: [], controllers: {} };
   }
@@ -107,9 +161,9 @@
     for (const d of devices()) {
       const segs = stateOf(d.id)?.seg || [];
       for (const s of segs) if (!D.items.some(it => it.deviceId === d.id && it.segId === s.id)) unplaced.push({ d, s });
-      if (!D.controllers[d.id]) D.controllers[d.id] = { pos: v(-L.data.house.w / 2 + 3 + Object.keys(D.controllers).length * 7, 1.5, L.data.house.z + L.data.house.d / 2 + 1.5) };
+      if (!D.controllers[d.id]) D.controllers[d.id] = { pos: ctlHome(Object.keys(D.controllers).length) };
     }
-    const isRoof = ({ d, s }) => /roof|eave|gutter/i.test(`${s.n || ''} ${d.name}`) && guessShape(`${s.n || ''} ${d.name}`) === 'line';
+    const isRoof = ({ d, s }) => outdoors() && /roof|eave|gutter/i.test(`${s.n || ''} ${d.name}`) && guessShape(`${s.n || ''} ${d.name}`) === 'line';
     const roofTotal = unplaced.filter(isRoof).length + D.items.filter(i => /roof|eave|gutter/i.test(i.name) && i.shape === 'line').length;
     let roofIdx = D.items.filter(i => /roof|eave|gutter/i.test(i.name) && i.shape === 'line').length;
     for (const u of unplaced) D.items.push(newItemFor(u.d, u.s, isRoof(u) ? slot : slot++, isRoof(u) ? [roofIdx++, roofTotal] : null));
@@ -141,9 +195,15 @@
     if (it.shape !== shape && SHAPES[shape]) convertShape(it, shape); // keep what kind of prop it is
     markDirty();
   }
+  // Where a controller box starts: by the front door outside, or in a room on this floor inside.
+  function ctlHome(i) {
+    if (placeOf() !== 'inside') return v(-L.data.house.w / 2 + 3 + i * 7, 1.5, L.data.house.z + L.data.house.d / 2 + 1.5);
+    const f = activeFloor(), r = floorRooms(f)[0], c = r ? R.centroid(R.outline(r)) : { x: 0, z: 0 };
+    return v(Math.round((c.x - 3 + i * 3) * 100) / 100, f.y + 1.5, Math.round(c.z * 100) / 100);
+  }
   function resetController(id) {
     const i = Math.max(0, devices().findIndex(d => d.id === id));
-    L.data.controllers[id] = { ...(L.data.controllers[id] || {}), hidden: false, pos: v(-L.data.house.w / 2 + 3 + i * 7, 1.5, L.data.house.z + L.data.house.d / 2 + 1.5) };
+    L.data.controllers[id] = { ...(L.data.controllers[id] || {}), hidden: false, pos: ctlHome(i) };
     markDirty();
   }
   // Anything that ended up miles away (or broken) is put back in the yard.
@@ -280,6 +340,85 @@
     if (s) { ctx.fillStyle = 'rgba(200,210,230,0.45)'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('street side', s.x, s.y); ctx.textAlign = 'left'; }
   }
 
+  // ---------- Indoors: floor grid, floor plans, rooms ----------
+  function drawFloorGrid(C) {
+    const f = activeFloor(), b = floorBox(f), ctx = L.ctx;
+    const w = Math.max(30, b.w + 12), d = Math.max(24, b.d + 12), x0 = Math.floor((b.x - w / 2) / 5) * 5, z0 = Math.floor((b.z - d / 2) / 5) * 5;
+    const x1 = x0 + Math.ceil(w / 5) * 5, z1 = z0 + Math.ceil(d / 5) * 5, y = f.y;
+    drawPoly(C, [v(x0, y, z0), v(x1, y, z0), v(x1, y, z1), v(x0, y, z1)], 'rgba(70,80,110,0.16)');
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(170,180,210,0.09)';
+    for (let x = x0; x <= x1; x += 5) { const a = project(C, v(x, y, z0)), q = project(C, v(x, y, z1)); if (a && q) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(q.x, q.y); ctx.stroke(); } }
+    for (let z = z0; z <= z1; z += 5) { const a = project(C, v(x0, y, z)), q = project(C, v(x1, y, z)); if (a && q) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(q.x, q.y); ctx.stroke(); } }
+    const s = project(C, v(b.x, y, z1 + 2));
+    if (s) { ctx.fillStyle = 'rgba(200,210,230,0.45)'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('front of the house', s.x, s.y); ctx.textAlign = 'left'; }
+  }
+  // A picture lying flat (a floor plan). Drawn in small tiles so it stays true in perspective.
+  function drawFlatImage(C, img, corner, alpha, n = 8) {
+    const iw = img.naturalWidth, ih = img.naturalHeight, ctx = L.ctx, cw = iw / n, ch = ih / n;
+    const P = [];
+    for (let j = 0; j <= n; j++) { P.push([]); for (let i = 0; i <= n; i++) P[j].push(project(C, corner(i / n, j / n))); }
+    ctx.save(); ctx.globalAlpha = alpha;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const p00 = P[j][i], p10 = P[j][i + 1], p01 = P[j + 1][i], p11 = P[j + 1][i + 1];
+      if (!p00 || !p10 || !p01 || !p11) continue;
+      ctx.save();
+      ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+      ctx.beginPath(); ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y); ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y); ctx.closePath(); ctx.clip();
+      ctx.setTransform(L.dpr * (p10.x - p00.x) / cw, L.dpr * (p10.y - p00.y) / cw, L.dpr * (p01.x - p00.x) / ch, L.dpr * (p01.y - p00.y) / ch, L.dpr * p00.x, L.dpr * p00.y);
+      ctx.drawImage(img, i * cw, j * ch, cw + 1, ch + 1, 0, 0, cw + 1, ch + 1);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+  }
+  function planCorner(f) {
+    const pl = f.plan, h = pl.w / (pl.aspect || 1.4), cs = Math.cos(pl.rotY || 0), sn = Math.sin(pl.rotY || 0), y = f.y + 0.02;
+    return (u, w) => { const dx = (u - 0.5) * pl.w, dz = (w - 0.5) * h; return v(pl.x + dx * cs - dz * sn, y, pl.z + dx * sn + dz * cs); };
+  }
+  function drawPlans(C) {
+    for (const f of floors()) {
+      const img = L.planImgs.get(f.id);
+      if (!f.plan || !floorShown(f) || !img?.complete || !img.naturalWidth) continue;
+      drawFlatImage(C, img, planCorner(f), (f.plan.opacity ?? 0.8) * (f.id === activeFloor().id ? 1 : 0.4));
+    }
+  }
+  function drawRooms(C) {
+    const ctx = L.ctx;
+    L.roomProj = [];
+    for (const f of floors()) {
+      if (!floorShown(f)) continue;
+      const dim = f.id === activeFloor().id ? 1 : 0.4;
+      for (const r of floorRooms(f)) {
+        const P = R.outline(r), y0 = f.y, y1 = f.y + R.ceilingOf(L.data, r), sel = L.sel === 'room:' + r.id;
+        drawPoly(C, P.map(p => v(p.x, y0, p.z)), sel ? 'rgba(79,140,255,0.20)' : `rgba(120,140,190,${0.10 * dim})`);
+        for (let i = 0; i < P.length; i++) {
+          const a = P[i], b = P[(i + 1) % P.length];
+          drawPoly(C, [v(a.x, y0, a.z), v(b.x, y0, b.z), v(b.x, y1, b.z), v(a.x, y1, a.z)], `rgba(150,165,200,${0.05 * dim})`);
+        }
+        ctx.lineWidth = sel ? 2 : 1;
+        drawPoly(C, P.map(p => v(p.x, y0, p.z)), null, sel ? 'rgba(120,170,255,0.9)' : `rgba(190,200,230,${0.4 * dim})`);
+        drawPoly(C, P.map(p => v(p.x, y1, p.z)), null, sel ? 'rgba(120,170,255,0.6)' : `rgba(190,200,230,${0.18 * dim})`);
+        ctx.strokeStyle = `rgba(190,200,230,${0.14 * dim})`;
+        for (const p of P) { const a = project(C, v(p.x, y0, p.z)), b = project(C, v(p.x, y1, p.z)); if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } }
+        ctx.lineWidth = 1;
+        const c = R.centroid(P), lp = project(C, v(c.x, y0 + 0.05, c.z));
+        let handle = null;
+        if (sel && !r.pts) {
+          handle = project(C, v(r.x + r.w / 2, y0, r.z + r.d / 2));
+          if (handle) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#4f8cff'; ctx.lineWidth = 3; ctx.fillRect(handle.x - 6, handle.y - 6, 12, 12); ctx.strokeRect(handle.x - 6, handle.y - 6, 12, 12); ctx.lineWidth = 1; }
+        }
+        if (lp) {
+          ctx.font = (sel ? '700 ' : '600 ') + '12px system-ui';
+          const txt = r.name || 'Room', w = ctx.measureText(txt).width;
+          ctx.fillStyle = sel ? 'rgba(79,140,255,0.9)' : `rgba(40,48,70,${0.75 * dim})`;
+          ctx.beginPath(); ctx.roundRect(lp.x - w / 2 - 7, lp.y - 10, w + 14, 20, 10); ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${dim})`; ctx.textAlign = 'center'; ctx.fillText(txt, lp.x, lp.y + 4); ctx.textAlign = 'left';
+          if (dim === 1) L.roomProj.push({ room: r, p: lp, w: w + 14, handle });
+        }
+      }
+    }
+  }
+
   function frameColor(it, k, n) {
     const f = window.PanelApp?.Live.frames.get(it.deviceId);
     const seg = segInfo(it), d = devOf(it.deviceId);
@@ -295,13 +434,12 @@
     const ctx = L.ctx, C = camera();
     ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
     ctx.clearRect(0, 0, L.W, L.H);
-    drawGround(C);
-    drawPhoto(C);
-    drawHouse(C);
+    if (outdoors()) { drawGround(C); drawPhoto(C); drawHouse(C); } else drawFloorGrid(C);
+    if (indoors()) { drawPlans(C); drawRooms(C); } else L.roomProj = [];
     L.proj = [];
     ctx.globalCompositeOperation = 'lighter';
     for (const it of L.data.items) {
-      if (isHidden(it)) continue;
+      if (isHidden(it) || offFloor(it)) continue;
       const seg = segInfo(it);
       const n = Math.max(1, Math.min(2000, seg ? seg.stop - seg.start : 50));
       const pts = ledPositions(it, n);
@@ -333,7 +471,7 @@
     for (const d of devices()) {
       if (ctlHidden(d.id)) continue;
       const cpos = L.data.controllers[d.id]?.pos;
-      if (!cpos) continue;
+      if (!cpos || offFloorPt(cpos)) continue;
       const p = project(C, cpos);
       if (!p) continue;
       const selC = L.sel === 'ctl:' + d.id;
@@ -478,12 +616,17 @@
     const selIt = L.data.items.find(i => i.id === L.sel);
     if (selIt) { const R = rotHandles(C, selIt); if (R) for (const k of ['tilt', 'turn']) if (Math.hypot(R[k].x - sx, R[k].y - sy) < 14) return { it: selIt, rot: k, R }; }
     if (selIt) for (const [key, hp] of handlesOf(selIt)) { const p = project(C, hp); if (p && Math.hypot(p.x - sx, p.y - sy) < 13) return { it: selIt, handle: key }; }
+    const selRoom = L.roomProj.find(x => x.handle && 'room:' + x.room.id === L.sel);
+    if (selRoom && Math.hypot(selRoom.handle.x - sx, selRoom.handle.y - sy) < 12) return { room: selRoom.room, resize: true };
     // 2) controller boxes
     for (const pr of L.proj) if (pr.ctl) { const p = pr.pp[0]; if (Math.hypot(p.x - sx, p.y - sy) < 14) return { ctl: pr.ctl }; }
     // 3) nearest LED of any item
     let best = null, bd = 12;
     for (const pr of L.proj) if (pr.it) for (const p of pr.pp) { const d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; best = { it: pr.it }; } }
-    return best;
+    if (best) return best;
+    // 4) room name tags (drag to move the room)
+    for (const rp of L.roomProj) if (Math.abs(rp.p.x - sx) < rp.w / 2 + 4 && Math.abs(rp.p.y - sy) < 12) return { room: rp.room };
+    return null;
   }
 
   function pointsOf(target) {
@@ -503,6 +646,16 @@
     const t = e.button === 0 ? pick(sx, sy) : null;
     if (t?.rot) {
       L.drag = { mode: 'rotate', kind: t.rot, it: t.it, snap: snapshotRot(t.it), pivot: t.R.pivot, sx, sy, a0: Math.atan2(sy - t.R.pivot.y, sx - t.R.pivot.x) };
+      return;
+    }
+    if (t?.room) { // move a room (its lights and controller boxes come along), or resize it from its corner
+      L.sel = 'room:' + t.room.id;
+      const f = R.floorById(L.data, t.room.floor), C = camera();
+      const inRoom = t.resize ? [] : L.data.items.filter(i => R.roomAt(L.data, anchorOf(i)) === t.room);
+      const ctls = t.resize ? [] : Object.values(L.data.controllers).filter(c => c.pos && R.roomAt(L.data, c.pos) === t.room);
+      const pts = [...inRoom.flatMap(i => handlesOf(i).map(h => h[1])), ...ctls.map(c => c.pos)];
+      L.drag = { mode: 'room', room: t.room, resize: !!t.resize, fy: f.y, hit0: hitPlaneY(C, sx, sy, f.y), start: { x: t.room.x, z: t.room.z, w: t.room.w, d: t.room.d, pts: t.room.pts?.map(p => [...p]) }, pts, pts0: pts.map(p => ({ ...p })) };
+      renderInspector();
       return;
     }
     if (t) {
@@ -528,7 +681,7 @@
     if (L.paint?.on) { L.paint.hover = { sx, sy }; L.canvas.style.cursor = 'crosshair'; }
     if (D?.mode === 'paint') { L.paint.stroke(sx, sy, false); return; }
     if (!D && L.paint?.on) return;
-    if (!D) { const pk = pick(sx, sy); L.hoverKnob = pk?.rot || null; L.canvas.style.cursor = pk?.rot ? 'alias' : pk ? 'grab' : 'default'; return; }
+    if (!D) { const pk = pick(sx, sy); L.hoverKnob = pk?.rot || null; L.canvas.style.cursor = pk?.rot ? 'alias' : pk?.resize ? 'nwse-resize' : pk ? 'grab' : 'default'; return; }
     const C = camera();
     if (D.mode === 'orbit') {
       if (Math.hypot(sx - D.sx, sy - D.sy) > 3) D.clickEmpty = false;
@@ -546,6 +699,17 @@
       ang = snapAng(ang);
       applyRot(D.it, D.snap, D.kind, ang);
       D.ang = ang;
+      markDirty(); renderInspector(true);
+    } else if (D.mode === 'room') {
+      const hit = D.hit0 && hitPlaneY(C, sx, sy, D.fy);
+      if (!hit) return;
+      const dx = snapV(hit.x - D.hit0.x), dz = snapV(hit.z - D.hit0.z), rm = D.room, s0 = D.start;
+      if (Math.abs(dx) > 500 || Math.abs(dz) > 500) return; // the ray grazed the floor
+      if (D.resize) { rm.w = Math.max(2, s0.w + dx); rm.d = Math.max(2, s0.d + dz); rm.x = s0.x + (rm.w - s0.w) / 2; rm.z = s0.z + (rm.d - s0.d) / 2; }
+      else {
+        if (s0.pts) rm.pts = s0.pts.map(([x, z]) => [x + dx, z + dz]); else { rm.x = s0.x + dx; rm.z = s0.z + dz; }
+        D.pts.forEach((p, i) => { p.x = D.pts0[i].x + dx; p.z = D.pts0[i].z + dz; });
+      }
       markDirty(); renderInspector(true);
     } else if (D.mode === 'move') {
       const pts = pointsOf(D.t);
@@ -576,7 +740,7 @@
 
   // Where a drop lands: on the photo plane when there is a photo, else on the ground.
   function dropPoint(sx, sy) {
-    const C = camera(), rr = ray(C, sx, sy), ph = L.data.photo;
+    const C = camera(), rr = ray(C, sx, sy), ph = placeOf() !== 'inside' && L.data.photo;
     if (ph && L.photoImg) {
       const nrm = v(-Math.sin(ph.rotY || 0), 0, Math.cos(ph.rotY || 0));
       const den = dot(rr.d, nrm);
@@ -585,12 +749,15 @@
         if (t > 0) { const p = add(rr.o, mul(rr.d, t)); p.z += 0.4 * nrm.z; p.x += 0.4 * nrm.x; return p; } // just in front of the photo
       }
     }
-    return hitPlaneY(C, sx, sy, 0);
+    return hitPlaneY(C, sx, sy, indoors() ? activeFloor().y : 0);
   }
   function moveItemTo(it, p) {
     const a = anchorOf(it);
     const lift = it.shape === 'tree' || it.shape === 'arc' ? 0 : null;
-    const d = v(snapV(p.x - a.x), lift === 0 && !(L.data.photo && L.photoImg) ? 0 : snapV(p.y - a.y), snapV(p.z - a.z));
+    const onPhoto = placeOf() !== 'inside' && L.data.photo && L.photoImg;
+    // Indoors a prop keeps its height above the floor (a ceiling run stays at the ceiling) on the floor you're on.
+    const dy = indoors() && !onPhoto ? activeFloor().y + (a.y - R.floorAt(L.data, a.y).y) - a.y : lift === 0 && !onPhoto ? 0 : p.y - a.y;
+    const d = v(snapV(p.x - a.x), snapV(dy), snapV(p.z - a.z));
     for (const [, hp] of handlesOf(it)) { hp.x += d.x; hp.y = Math.max(0, hp.y + d.y); hp.z += d.z; }
   }
   function onDrop(e) {
@@ -713,6 +880,7 @@
 
   function renderInspector(quick) {
     renderList();
+    $('#lvPhoto')?.classList.toggle('hidden', placeOf() === 'inside'); // no house photo indoors
     let box = $('#layoutInspector');
     if (quick && document.activeElement && box.contains(document.activeElement)) return;
     box.replaceChildren();
@@ -721,11 +889,20 @@
       const hs = L.data.house;
       const show = document.createElement('input'); show.type = 'checkbox'; show.checked = hs.show; show.onchange = () => { hs.show = show.checked; markDirty(); };
       const steps = document.createElement('ol'); steps.className = 'lsteps';
-      steps.innerHTML = '<li><b>Size the house</b> below, or upload a photo of it. Rough is fine.</li><li><b>Drag each light</b> from the list onto the yard or photo, then stretch its ends to fit.</li><li>Press <b>▶ Big show</b> to see one effect flow across the whole house.</li>';
+      steps.innerHTML = placeOf() === 'inside'
+        ? '<li><b>Add your rooms</b> below with their size and ceiling height. Rough is fine, or trace a floor plan picture.</li><li><b>Drag each light</b> into its room, or tap it and use <b>Put it in a room</b> for coves, cabinets and TVs.</li><li>Press <b>▶ Big show</b> and pick <b>Around the room</b> to chase effects around the walls.</li>'
+        : '<li><b>Size the house</b> below, or upload a photo of it. Rough is fine.</li><li><b>Drag each light</b> from the list onto the yard or photo, then stretch its ends to fit.</li><li>Press <b>▶ Big show</b> to see one effect flow across the whole house.</li>';
+      const where = document.createElement('div'); where.className = 'seg-toggle';
+      [['outside', '🏠 Outside'], ['inside', '🛋 Inside'], ['both', 'Both']].forEach(([k, lab]) => {
+        const b = document.createElement('button'); b.textContent = lab; b.classList.toggle('active', placeOf() === k); b.onclick = () => setPlace(k); where.append(b);
+      });
       box.append(
-        fold('start', 'Getting started', true, hint('Set this up once. Day-to-day control happens on Home; this page is only needed for Big show, Create and Map lights.'), steps),
+        fold('start', 'Getting started', true, hint('Set this up once. Day-to-day control happens on Home; this page is only needed for Big show, Create and Map lights.'),
+          row('Where are your lights?', where), steps),
         fold('move', 'How to move things', false, hint('<b>Turn the view:</b> drag empty space. <b>Zoom:</b> scroll or pinch. <b>Slide the view:</b> right-drag or Ctrl-drag.<br><b>Move a light:</b> tap it, then drag. Drag the white dots to move each end.<br><b>Lift it:</b> hold Shift or turn on ↕ Height.', true),
-          hint(U.metric ? 'Lengths are in meters. You can switch to feet in Look and feel.' : 'Lengths are in feet. You can switch to meters in Look and feel.')),
+          hint(U.metric ? 'Lengths are in meters. You can switch to feet in Look and feel.' : 'Lengths are in feet. You can switch to meters in Look and feel.')));
+      if (indoors()) box.append(fold('rooms', 'Rooms and floors', true, ...roomControls()), fold('plan', activeFloor().plan ? 'Floor plan picture' : 'Floor plan picture (optional)', false, planControls(activeFloor())));
+      if (outdoors()) box.append(
         fold('house', 'House and yard size', false,
           row('Show the house box', show),
           row(`House width / depth / wall height (${U.short})`, lenBox(hs.w, x => { hs.w = Math.max(4, x); }, 1), lenBox(hs.d, x => { hs.d = Math.max(4, x); }, 1), lenBox(hs.h, x => { hs.h = Math.max(4, x); }, 1)),
@@ -747,6 +924,7 @@
       box.append(h, p, xyz(`X / Y / Z (${U.short})`, c.pos), row('', rb));
       return;
     }
+    if (L.sel.startsWith('room:')) return roomInspector(box, L.sel.slice(5));
     const it = L.data.items.find(i => i.id === L.sel);
     if (!it) { L.sel = null; return renderInspector(); }
     const d = devOf(it.deviceId), seg = segInfo(it);
@@ -772,6 +950,7 @@
     dup.onclick = () => { resetItem(it); zoomTo(it); renderInspector(); };
     act.append(open, find, dup);
     box.append(h, name, sub, act, row('Shape', shape));
+    if (indoors() && R.roomsOf(L.data).length && ['line', 'arc', 'point'].includes(it.shape)) box.append(fold('spot', 'Put it in a room', true, ...spotControls(it)));
     const realBox = box;
     const pos = fold('pos', U.metric ? 'Exact position (meters)' : 'Exact position (feet)', false);
     if (it.shape === 'line' || it.shape === 'arc') {
@@ -844,6 +1023,183 @@
     dirTxt.textContent = it.shape === 'matrix' ? (it.reverse ? 'last LED first' : 'as set above') : it.shape === 'tree' ? (it.reverse ? 'enters at the last string' : 'enters at the top of string 1') : it.reverse ? 'enters at the End point' : 'enters at the Start point';
     box.append(fold('data', 'Which end the data comes in', false,
       hint('Only matters if an effect runs the wrong way. The green arrow shows where the first LED is.'), row('Data in (green arrow)', dirTxt, flip)));
+  }
+
+  // ---------- Rooms and floors (side panel) ----------
+  const btn = (txt, cls, fn, title) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; if (title) b.title = title; b.onclick = fn; return b; };
+  const floorLabel = f => (multiFloor() ? ` (${f.name})` : '');
+  function setPlace(k) {
+    const was = placeOf();
+    L.data.place = k;
+    if (k !== 'outside') {
+      ensureFloors();
+      if (!R.roomsOf(L.data).length) L.data.rooms.push({ id: newId('r'), name: 'Living room', floor: activeFloor().id, x: 0, z: 0, w: 16, d: 14 });
+      if (was === 'outside') { lookAtFloor(); L.cam.pitch = 0.75; window.PanelApp.toast('Now add your rooms, then drag each light into its room. Tap a light for one-click spots like around the ceiling.'); }
+    }
+    markDirty(); renderInspector();
+  }
+  function setFloor(id) { L.floor = id; L.sel = null; lookAtFloor(); renderInspector(); }
+  function addFloor() {
+    ensureFloors();
+    const top = floors()[floors().length - 1], n = floors().length + 1;
+    const f = { id: newId('f'), name: n === 2 ? 'Upstairs' : `Floor ${n}`, y: Math.round((top.y + (top.h || 8) + 1) * 2) / 2, h: 8 };
+    L.data.floors.push(f);
+    markDirty(); setFloor(f.id);
+    window.PanelApp.toast(`Added ${f.name}. Add its rooms, then drag its lights in while it is the floor you're on.`);
+  }
+  // Raise or lower a whole floor: its rooms stay put on the plan, its lights and controller boxes move with it.
+  function moveFloor(f, y) {
+    y = Math.max(0, y);
+    const dy = y - f.y;
+    if (!dy) return;
+    const on = p => R.floorAt(L.data, p.y).id === f.id;
+    const items = L.data.items.filter(i => on(anchorOf(i))), ctls = Object.values(L.data.controllers).filter(c => c.pos && on(c.pos));
+    for (const i of items) for (const [, hp] of handlesOf(i)) hp.y = Math.max(0, Math.round((hp.y + dy) * 100) / 100);
+    for (const c of ctls) c.pos.y = Math.max(0, c.pos.y + dy);
+    f.y = y;
+  }
+  function deleteFloor(f) {
+    if (floors().length < 2) return;
+    L.data.floors = L.data.floors.filter(x => x.id !== f.id);
+    L.data.rooms = L.data.rooms.filter(r => r.floor !== f.id);
+    if (f.plan) fetch('api/layout/plan/' + encodeURIComponent(f.id), { method: 'DELETE' }).catch(() => {});
+    L.planImgs.delete(f.id);
+    markDirty(); setFloor(floors()[0].id);
+  }
+  function addRoom() {
+    ensureFloors();
+    const f = activeFloor(), list = floorRooms(f);
+    let x = 0, z = 0;
+    if (list.length) { const b = floorBox(f); x = b.x + b.w / 2 + 7; z = b.z; }
+    else if (f.plan) { x = f.plan.x; z = f.plan.z; }
+    const r = { id: newId('r'), name: `Room ${R.roomsOf(L.data).length + 1}`, floor: f.id, x: Math.round(x * 2) / 2, z: Math.round(z * 2) / 2, w: 12, d: 12 };
+    L.data.rooms.push(r);
+    L.sel = 'room:' + r.id;
+    markDirty(); renderInspector();
+  }
+  function roomControls() {
+    ensureFloors();
+    const f = activeFloor(), out = [];
+    const pickF = document.createElement('select');
+    floors().forEach(x => pickF.append(new Option(x.name, x.id)));
+    pickF.value = f.id; pickF.onchange = () => setFloor(pickF.value);
+    out.push(row('Floor you are working on', pickF, btn('+ Floor', 'btn ghost xs', addFloor, 'Add another floor above the top one')));
+    const nm = document.createElement('input'); nm.type = 'text'; nm.className = 'search'; nm.value = f.name;
+    nm.onchange = () => { f.name = nm.value.trim() || f.name; markDirty(); renderInspector(); };
+    out.push(row('Floor name', nm));
+    out.push(row(`Floor level / ceiling height (${U.short})`, lenBox(f.y, x => moveFloor(f, x), 1), lenBox(f.h || 8, x => { f.h = Math.max(4, x); }, 0.5)));
+    if (floors().length > 1) {
+      const only = document.createElement('input'); only.type = 'checkbox'; only.checked = L.floorOnly;
+      only.onchange = () => { L.floorOnly = only.checked; };
+      out.push(row('Only show this floor', only), row('', btn('Delete this floor', 'btn danger xs', () => deleteFloor(f), 'Removes the floor and its rooms. Its lights stay in the list.')));
+    }
+    const list = document.createElement('div'); list.className = 'lroom-list';
+    for (const r of floorRooms(f)) {
+      const b = document.createElement('button'); b.className = 'litem';
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = r.name || 'Room';
+      b.lastChild.textContent = r.pts ? 'from a floor plan' : `${U.fmt(r.w)} × ${U.fmt(r.d)}`;
+      b.onclick = () => { L.sel = 'room:' + r.id; zoomToRoom(r); renderInspector(); };
+      list.append(b);
+    }
+    out.push(list, row('', btn('+ Add room', 'btn primary xs', addRoom)));
+    out.push(hint('Drag a room by its name to move it; its lights come along. Drag the white square to resize it. Upstairs rooms sit at their floor level.'));
+    return out;
+  }
+  function zoomToRoom(r) {
+    const P = R.outline(r), c = R.centroid(P), f = R.floorById(L.data, r.floor);
+    const span = Math.max(...P.map(p => Math.hypot(p.x - c.x, p.z - c.z))) * 2;
+    Object.assign(L.cam, { tx: c.x, tz: c.z, ty: f.y + 3, dist: Math.max(20, Math.min(200, span * 2.2)) });
+  }
+  function roomInspector(box, id) {
+    const r = R.roomsOf(L.data).find(x => x.id === id);
+    if (!r) { L.sel = null; return renderInspector(); }
+    const f = R.floorById(L.data, r.floor);
+    const h = document.createElement('h3'); h.textContent = 'Room';
+    const nm = document.createElement('input'); nm.type = 'text'; nm.className = 'search'; nm.value = r.name || '';
+    nm.onchange = () => { r.name = nm.value.trim() || r.name; markDirty(); renderInspector(); };
+    const fs = document.createElement('select');
+    floors().forEach(x => fs.append(new Option(x.name, x.id)));
+    fs.value = f.id; fs.onchange = () => { r.floor = fs.value; L.floor = fs.value; markDirty(); renderInspector(); };
+    const inRoom = L.data.items.filter(i => R.roomAt(L.data, anchorOf(i)) === r);
+    const cnt = hint(inRoom.length ? `${inRoom.length} light(s) in this room: ${inRoom.map(i => i.name).join(', ')}` : 'No lights in this room yet. Drag them in, or tap a light and use Put it in a room.');
+    box.append(h, nm);
+    if (floors().length > 1) box.append(row('Floor', fs));
+    if (!r.pts) box.append(
+      row(`Width / depth (${U.short})`, lenBox(r.w, x => { r.w = Math.max(2, x); }), lenBox(r.d, x => { r.d = Math.max(2, x); })),
+      row(`Middle X / Z (${U.short})`, lenBox(r.x, x => { r.x = x; }), lenBox(r.z, x => { r.z = x; })));
+    else box.append(hint('This room came from a floor plan file, so its walls keep their real shape. Drag its name to move it.'));
+    box.append(row(`Ceiling height (${U.short})`, lenBox(R.ceilingOf(L.data, r), x => { r.h = Math.max(4, x); })), cnt,
+      row('', btn('⌖ Zoom to it', 'btn ghost xs', () => zoomToRoom(r)), btn('Delete room', 'btn danger xs', () => { L.data.rooms = L.data.rooms.filter(x => x !== r); L.sel = null; markDirty(); renderInspector(); }, 'Its lights stay where they are')));
+  }
+  const WALLS = { back: 'Back wall', right: 'Right wall', front: 'Front wall', left: 'Left wall' };
+  // One-click spots in a room for a light: around the ceiling, under the cabinets, behind the TV, up the stairs...
+  function spotControls(it) {
+    const rooms = R.roomsOf(L.data);
+    const cur = R.roomAt(L.data, anchorOf(it)) || R.guessRoom(L.data, it.name) || floorRooms(activeFloor())[0] || rooms[0];
+    const rs = document.createElement('select');
+    rooms.forEach(r => rs.append(new Option((r.name || 'Room') + floorLabel(R.floorById(L.data, r.floor)), r.id)));
+    rs.value = cur.id;
+    const ws = document.createElement('select');
+    Object.entries(R.SPOTS).forEach(([k, x]) => ws.append(new Option(x.label, k)));
+    ws.value = R.guessSpot(it.name) || L.lastSpot || 'ceiling';
+    const wall = document.createElement('select');
+    const wallRow = row('Which wall', wall);
+    const refresh = () => {
+      const room = rooms.find(r => r.id === rs.value), cur2 = wall.value;
+      wall.replaceChildren(...R.walls(room).map(w => new Option(`${WALLS[w.name] || w.name} (${U.fmt(w.len)})`, w.name)));
+      if ([...wall.options].some(o => o.value === cur2)) wall.value = cur2;
+      wallRow.classList.toggle('hidden', !R.SPOTS[ws.value].wall);
+    };
+    rs.onchange = refresh; ws.onchange = refresh; refresh();
+    const go = btn('Place it', 'btn primary xs', () => {
+      const room = rooms.find(r => r.id === rs.value), sp = R.spot(L.data, room, ws.value, wall.value);
+      if (!sp) return;
+      if (it.shape !== 'line') convertShape(it, 'line');
+      it.a = sp.a; it.b = sp.b;
+      if (sp.mid) it.mid = sp.mid; else delete it.mid;
+      L.lastSpot = ws.value; L.floor = room.floor;
+      markDirty(); zoomTo(it); renderInspector();
+      window.PanelApp.toast('Placed. Its LEDs are spread evenly along the run. Drag a corner or end to fine-tune it.');
+    });
+    return [row('Room', rs), row('Where', ws), wallRow, row('', go), hint('Moves this light to that spot at the right height. Use ⇄ Flip below if effects run the wrong way round.')];
+  }
+  function planControls(f) {
+    const wrap = document.createElement('div');
+    const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp'; file.style.display = 'none';
+    const up = btn(f.plan ? 'Replace floor plan' : 'Upload a floor plan picture', 'btn primary', () => file.click());
+    file.onchange = async () => {
+      const fl = file.files[0]; if (!fl) return;
+      up.textContent = 'Uploading...';
+      const r = await fetch('api/layout/plan/' + encodeURIComponent(f.id), { method: 'POST', headers: { 'Content-Type': fl.type }, body: fl });
+      if (!r.ok) { window.PanelApp.toast((await r.json()).error || 'Upload failed', true); up.textContent = 'Upload a floor plan picture'; return; }
+      const img = await loadPlan(f.id);
+      const b = floorBox(f);
+      f.plan = { w: f.plan?.w || Math.round(Math.max(30, b.w * 1.2)), x: b.x, z: b.z, opacity: 0.8, rotY: 0, aspect: img ? img.naturalWidth / img.naturalHeight : 1.4 };
+      markDirty(); setView('top'); renderInspector();
+      window.PanelApp.toast(U.metric ? 'Floor plan added. Set its width in meters, then move and resize your rooms over it.' : 'Floor plan added. Set its width in feet, then move and resize your rooms over it.');
+    };
+    wrap.append(hint('A picture of this floor seen from above: a drawing, a scan or a screenshot from a floor plan app. Set its width to the real width it shows, then line your rooms up on it.'), file, up);
+    const pl = f.plan;
+    if (pl) {
+      const op = document.createElement('input'); op.type = 'range'; op.min = 0.2; op.max = 1; op.step = 0.05; op.value = pl.opacity ?? 0.8;
+      op.oninput = () => { pl.opacity = Number(op.value); markDirty(); };
+      const rm = btn('Remove floor plan', 'btn danger', async () => { await fetch('api/layout/plan/' + encodeURIComponent(f.id), { method: 'DELETE' }); delete f.plan; L.planImgs.delete(f.id); markDirty(); renderInspector(); });
+      wrap.append(
+        row(`Plan width (${U.short})`, lenBox(pl.w, x => { pl.w = Math.max(2, x); }, 1)),
+        row('Middle X / Z', lenBox(pl.x, x => { pl.x = x; }), lenBox(pl.z, x => { pl.z = x; })),
+        row('Rotation °', num(((pl.rotY || 0) * 180) / Math.PI, x => { pl.rotY = (x * Math.PI) / 180; }, 15)),
+        row('See-through', op), row('', btn('Look from above', 'btn ghost', () => setView('top')), rm));
+    }
+    return wrap;
+  }
+  function loadPlan(id) {
+    return new Promise(res => {
+      const img = new Image();
+      img.onload = () => { L.planImgs.set(id, img); res(img); };
+      img.onerror = () => { L.planImgs.delete(id); res(null); };
+      img.src = 'api/layout/plan/' + encodeURIComponent(id) + '?t=' + Date.now();
+    });
   }
 
   function photoControls() {
@@ -941,7 +1297,9 @@
     try { const r = await fetch('api/layout'); const d = await r.json(); L.data = d && d.items ? d : defaultLayout(); }
     catch { L.data = defaultLayout(); }
     L.data.controllers ||= {}; L.data.house ||= defaultLayout().house; L.data.ground ||= defaultLayout().ground;
+    ensureFloors();
     if (L.data.photo) await loadPhoto();
+    await Promise.all(floors().filter(f => f.plan).map(f => loadPlan(f.id)));
     // Make sure we know every device's segments before placing them.
     await window.PanelApp.refreshStates();
     // A controller marked as a sound source has no lights: drop props placed for it before it was marked.
@@ -982,6 +1340,7 @@
     if (kind === 'top') Object.assign(L.cam, { pitch: 1.5, yaw: 0 });
     if (kind === 'front') Object.assign(L.cam, { pitch: 0.12, yaw: 0, ty: 6 });
     if (kind === '3d') Object.assign(L.cam, { pitch: 0.42, yaw: -0.6, ty: 4 });
+    if (placeOf() === 'inside' && ['top', 'front', '3d'].includes(kind)) { const p = L.cam.pitch, y = L.cam.yaw; lookAtFloor(); Object.assign(L.cam, { pitch: p, yaw: y }); }
     if (kind === 'photo' && L.data.photo) {
       const ph = L.data.photo, h = ph.w / (ph.aspect || 1.5);
       Object.assign(L.cam, { yaw: -(ph.rotY || 0), pitch: 0.02, tx: ph.x, ty: ph.y + h / 2, tz: ph.z });
@@ -1131,6 +1490,12 @@
         SH.themes = await window.PanelThemes.fillSelect($('#showPal')); // grouped by category, in-season first
       } catch { /* offline */ }
     }
+    // Indoor layouts get the "floor by floor" and "around the room" views, and start on one of them.
+    const inside = !!L.data && indoors();
+    document.querySelectorAll('#showView .indoor-only').forEach(b => b.classList.toggle('hidden', !inside));
+    if (inside && !SH.viewPicked && SH.view === 'front') SH.view = multiFloor() ? 'floors' : 'around';
+    if (!inside && ['floors', 'around'].includes(SH.view)) SH.view = 'front';
+    setToggle('showView', SH.view);
     $('#showMaster').replaceChildren(...devices().map(d => new Option(d.name, d.id)));
     if (st.opts?.masterId) $('#showMaster').value = st.opts.masterId;
     if (st.running && !st.playlist) applyOpts(st.opts); // show what is actually running
@@ -1200,7 +1565,7 @@
       SH.mode = b.dataset.v; localStorage.setItem('wledpanel.showMode', SH.mode); renderMode(); liveUpdate();
     }));
     $('#showResync').addEventListener('click', async () => { try { renderShowStatus(await showCall('/resync', {})); window.PanelApp.toast('Timing lined up on every controller'); } catch (e) { window.PanelApp.toast(e.message, true); } });
-    document.querySelectorAll('#showView button').forEach(b => b.addEventListener('click', () => { SH.view = b.dataset.v; setToggle('showView', SH.view); liveUpdate(); }));
+    document.querySelectorAll('#showView button').forEach(b => b.addEventListener('click', () => { SH.view = b.dataset.v; SH.viewPicked = true; setToggle('showView', SH.view); liveUpdate(); }));
     ['#showFx', '#showPal', '#showSpeed', '#showInt', '#showScale', '#showBri'].forEach(q => $(q).addEventListener('input', () => { showLabels(); liveUpdate(); }));
     $('#showCustom').addEventListener('change', () => SH.status?.running && start());
     $('#showSpeedReset').addEventListener('click', () => { $('#showSpeed').value = 1; showLabels(); liveUpdate(); });
