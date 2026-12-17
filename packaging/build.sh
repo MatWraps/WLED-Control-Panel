@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(cd "$HERE/.." && pwd)"
 OUT="${1:-$SRC/../releases}"
-NODE_VERSION="${NODE_VERSION:-v26.14.0}"
+NODE_VERSION="${NODE_VERSION:-v26.15.0}"
 VERSION="$(node -p "require('$SRC/package.json').version")"
 VERSION4="$(echo "$VERSION" | sed -E 's/[^0-9.].*//').0"
 WORK="$(mktemp -d)"
