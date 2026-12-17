@@ -121,6 +121,7 @@ function arInfo(dev) {
   const ar = dev.ar;
   let source;
   if (!ar.enabled) source = null;
+  else if ((ar.mode & 2) && !ar.listening) source = ['UDP sound sync', ' - receive mode (unconnected)']; // booted with sync Off
   else if (ar.mode & 2) {
     const sender = ALL.some(d => d !== dev && d.ar.enabled && (d.ar.mode & 1) && d.ar.port === ar.port);
     source = ['UDP sound sync', sender ? ' - receiving' : ' - idle'];
@@ -257,7 +258,8 @@ function handleUpgrade(dev, req, socket) {
 function start(i, port, opts = {}) {
   const dev = makeDevice(i, port, opts);
   dev.info.ip = `127.0.0.1:${port}`;
-  dev.ar = { enabled: true, mode: 0, port: 11988, mic: i === 0 };
+  dev.ar = { enabled: true, mode: 0, port: 11988, mic: i === 0, listening: true }; // listening: sync listener opened at boot (WLED_SIM_AR_OFF_BOOT=1: like real WLED booted with sync Off)
+  if (process.env.WLED_SIM_AR_OFF_BOOT === '1') dev.ar.listening = false;
   // LED outputs like real installs: SK6812 RGBW strip, 12V WS2811 bullet nodes on two pins, WS2812 strip, 12V pixels.
   const n = dev.info.leds.count;
   const out = (start, len, type, pin, ledma = 55) => ({ start, len, pin: [pin], order: 0, rev: false, skip: 0, type, ref: false, rgbwm: 0, freq: 0, maxpwr: 0, ledma });
@@ -335,7 +337,7 @@ function start(i, port, opts = {}) {
           const sy = obj?.um?.AudioReactive?.sync; if (sy) { dev.ar.mode = Number(sy.mode); dev.ar.port = Number(sy.port); }
           if (obj?.if?.ntp) { dev.lt = obj.if.ntp.lt; dev.ln = obj.if.ntp.ln; }
           if (obj?.hw?.led?.fps) dev.targetFps = obj.hw.led.fps;
-          dev.uploads.push('cfg'); dev.bootAt = Date.now();
+          dev.uploads.push('cfg'); dev.bootAt = Date.now(); dev.ar.listening = dev.ar.mode !== 0;
           res.writeHead(200); return res.end('Configuration restore successful.\nRebooting...');
         }
         res.writeHead(200); res.end('File Uploaded!');
@@ -345,6 +347,7 @@ function start(i, port, opts = {}) {
       return readBody(req, (patch, raw) => {
         if (!patch) { res.writeHead(400); return res.end('{"error":9}'); }
         applyState(dev, patch);
+        if (patch.rb) { dev.bootAt = Date.now(); dev.ar.listening = dev.ar.mode !== 0; }
         if (patch.AudioReactive?.enabled !== undefined) { dev.ar.enabled = !!patch.AudioReactive.enabled; dev.state.AudioReactive.on = dev.ar.enabled; }
         console.log(`[${dev.info.name}] ${raw}`);
         json(patch.v ? dev.state : { success: true });

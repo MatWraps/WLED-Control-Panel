@@ -126,6 +126,22 @@
     if (!silent) toast('PC audio stopped');
   }
 
+  // Lights that booted with sound sync Off can't hear the panel until they restart (WLED opens the listener at boot).
+  function showNeedRestart(bar, list) {
+    let box = bar.querySelector('.pca-restart');
+    const key = (list || []).map(d => d.id).join(',');
+    if (!key) { box?.remove(); return; }
+    if (box?.dataset.key === key) return;
+    box?.remove();
+    box = el('div', { class: 'pca-restart warn-box' }, el('span', {}, '⚠ These lights need a restart to start receiving the sound: '),
+      ...list.map(d => el('button', { class: 'btn ghost xs', title: 'Restart this controller (takes about 10 seconds)', onclick: e => {
+        e.target.disabled = true;
+        api(`devices/${d.id}/restart`, 'POST').then(() => toast(`${d.name} is restarting. It follows the sound in a few seconds.`)).catch(err => { e.target.disabled = false; toast(err.message, true); });
+      } }, `↻ Restart ${d.name}`)));
+    box.dataset.key = key;
+    bar.append(box);
+  }
+
   // ---------- floating bar with a level meter ----------
   function showBar() {
     $('#pcaBar')?.remove();
@@ -160,7 +176,14 @@
       };
       check();
     }
-    else api('pcaudio').then(st => { A.targetsText = `→ ${st.targets.length} controller(s)`; }).catch(() => {});
+    else {
+      const check = () => {
+        if (!A.running || !document.body.contains(cv)) return;
+        api('pcaudio').then(st => { A.targetsText = `→ ${st.targets.length} controller(s)`; showNeedRestart(bar, st.needRestart); }).catch(() => {});
+        setTimeout(check, 3000);
+      };
+      check();
+    }
   }
 
   // ---------- setup dialog ----------
@@ -210,7 +233,8 @@
       el('label', { class: 'field' }, 'Music Assistant address', maServer, el('span', { class: 'hint' }, 'Leave empty to find it on the network. Otherwise its IP, e.g. 192.168.1.20 (port 8927 is added).')),
       el('div', { class: 'lrow' }, el('span', {}, 'Light timing'), maDelay, maDelayTxt),
       el('p', { class: 'hint' }, 'Speakers that are not Sendspin (Cast, HEOS, Sonos...) play a little later than the lights. Slide right until the beat matches.'),
-      el('label', { class: 'chk' }, maAuto, ' Start the lights when music starts, stop them when it ends'),
+      el('label', { class: 'chk' }, maAuto, ' Send the beat to the lights whenever music plays to this player'),
+      el('p', { class: 'hint' }, 'Turn this off to start them yourself with the Start button on the Music Assistant bar. When the music stops, each light gets its own sound setting back.'),
       mc.enabled ? maOff : null);
     const okBtn = el('button', { class: 'btn primary', value: 'ok' }, 'Start');
     const syncKind = () => {
@@ -291,19 +315,32 @@
   function watchMa() {
     clearTimeout(maTimer);
     api('ma').then(st => {
-      const on = st.config.enabled && st.lightsOn;
+      // Shown while the lights follow the music, and while music plays without them (stopped, or not started by
+      // itself), so there is always a Start or a Stop.
+      const on = st.config.enabled && (st.lightsOn || st.playing);
       let bar = $('#maBar');
       if (!on) { bar?.remove(); }
       else {
         if (!bar) {
-          bar = el('div', { id: 'maBar', class: 'pca-bar' }, el('b', {}, '🎵 Music Assistant'), el('canvas', { width: 160, height: 34, class: 'pca-meter' }), el('span', { class: 'hint' }),
-            el('button', { class: 'btn ghost xs', onclick: () => api('ma/stop', 'POST').then(() => { $('#maBar')?.remove(); toast('Lights stopped. They start again with the next song.'); }).catch(e => toast(e.message, true)) }, '■ Stop'));
+          const go = el('button', { class: 'btn ghost xs ma-go' });
+          go.onclick = () => {
+            const starting = go.dataset.on !== '1';
+            go.disabled = true;
+            api(starting ? 'ma/start' : 'ma/stop', 'POST')
+              .then(() => { toast(starting ? 'The lights follow the music.' : (st.config.autoStart !== false ? 'Lights stopped. They start again with the next song.' : 'Lights stopped.')); watchMa(); })
+              .catch(e => toast(e.message, true)).finally(() => { go.disabled = false; });
+          };
+          bar = el('div', { id: 'maBar', class: 'pca-bar' }, el('b', {}, '🎵 Music Assistant'), el('canvas', { width: 160, height: 34, class: 'pca-meter' }), el('span', { class: 'hint' }), go);
           document.body.append(bar);
         }
+        const go = bar.querySelector('.ma-go');
+        go.dataset.on = st.lightsOn ? '1' : '0';
+        go.textContent = st.lightsOn ? '■ Stop' : '▶ Start';
+        showNeedRestart(bar, st.needRestart);
         const cv = bar.querySelector('canvas'), ctx = cv.getContext('2d');
         ctx.clearRect(0, 0, 160, 34);
         (st.fft || []).forEach((v, i) => { const h = (v / 254) * 30; ctx.fillStyle = `hsl(${200 - i * 12},90%,60%)`; ctx.fillRect(i * 10 + 1, 32 - h, 8, h); });
-        bar.querySelector('.hint').textContent = st.playing ? `♪ ${st.config.name}` : 'Waiting for music';
+        bar.querySelector('.hint').textContent = !st.lightsOn ? `♪ ${st.config.name} · lights not following` : st.playing ? `♪ ${st.config.name}` : 'Waiting for music';
       }
       if (st.config.enabled) maTimer = setTimeout(watchMa, on ? 250 : 5000);
     }).catch(() => { maTimer = setTimeout(watchMa, 10000); });
