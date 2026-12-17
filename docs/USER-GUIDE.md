@@ -514,7 +514,8 @@ Inside, the panel shows your rooms instead of a yard:
 1. **Add your rooms** in **Rooms and floors**: a name, width, depth and ceiling height. Rough is fine. Drag a room by its name tag to move it (its lights come along), and drag the white square in its corner to resize it.
 2. **+ Floor** adds another floor above the top one. Pick the **floor you are working on** to add its rooms and place its lights; **Only show this floor** keeps the others out of the way. Change a floor's level and its lights move with it.
 3. **Floor plan picture (optional):** upload a drawing, scan or screenshot of each floor seen from above, set its real width, and line your rooms up on it.
-4. **Put it in a room:** tap a light and pick a room and a spot: **around the ceiling** (cove), **around the floor** (toe kick or baseboard), **under the cabinets**, **behind the TV** or **up the stairs**, plus which wall. The light jumps to that spot at the right height.
+4. **⇪ Import Sweet Home 3D:** if you drew your home in [Sweet Home 3D](https://www.sweethome3d.com), import the .sh3d file. Its levels become floors and its rooms come in with their real shapes and ceiling heights. Lights named after a room and a spot go straight there. Plans need Sweet Home 3D 5.3 or newer; a plan with walls but no rooms comes in as one room per floor.
+5. **Put it in a room:** tap a light and pick a room and a spot: **around the ceiling** (cove), **around the floor** (toe kick or baseboard), **under the cabinets**, **behind the TV** or **up the stairs**, plus which wall. The light jumps to that spot at the right height.
 
 If a light's name mentions a room and a spot, like "Kitchen cabinets" or "Bedroom cove", the panel puts it there by itself the first time it sees it.
 
