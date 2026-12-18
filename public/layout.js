@@ -1102,9 +1102,46 @@
       b.onclick = () => { L.sel = 'room:' + r.id; zoomToRoom(r); renderInspector(); };
       list.append(b);
     }
-    out.push(list, row('', btn('+ Add room', 'btn primary xs', addRoom)));
+    out.push(list, row('', btn('+ Add room', 'btn primary xs', addRoom), importButton()));
     out.push(hint('Drag a room by its name to move it, and its lights come along. Drag the white square to resize it. Upstairs rooms sit at their floor level.'));
     return out;
+  }
+  // Bring floors and rooms in from a Sweet Home 3D plan (public/sh3d.js). Read in the browser, so big files are fine.
+  function importButton() {
+    const file = document.createElement('input'); file.type = 'file'; file.accept = '.sh3d'; file.style.display = 'none';
+    const b = btn('⇪ Import Sweet Home 3D', 'btn ghost xs', () => file.click(), 'Bring in the floors and rooms of a plan you drew in Sweet Home 3D (.sh3d)');
+    file.onchange = async () => {
+      const f = file.files[0]; file.value = '';
+      if (!f) return;
+      const had = R.roomsOf(L.data).length;
+      if (had > 1 && !confirm(`Replace your ${had} rooms and your floors with the ones in ${f.name}? Your lights stay where they are.`)) return;
+      b.textContent = 'Reading...';
+      try {
+        const read = async (off, len) => new Uint8Array(await f.slice(off, off + len).arrayBuffer());
+        const inflate = async bytes => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        const got = await window.Sh3d.importSh3d(read, f.size, inflate);
+        for (const fl of L.data.floors || []) if (fl.plan) fetch('api/layout/plan/' + encodeURIComponent(fl.id), { method: 'DELETE' }).catch(() => {});
+        L.planImgs.clear();
+        L.data.floors = got.floors; L.data.rooms = got.rooms;
+        if (placeOf() === 'outside') L.data.place = 'inside';
+        L.floor = floors()[0].id; L.sel = null;
+        // Lights named after a room and a spot ("Kitchen cabinets") go straight there.
+        let placed = 0;
+        for (const it of L.data.items) {
+          const room = R.guessRoom(L.data, it.name), where = R.guessSpot(it.name), sp = room && where && R.spot(L.data, room, where, null);
+          if (!sp) continue;
+          if (it.shape !== 'line') convertShape(it, 'line');
+          it.a = sp.a; it.b = sp.b; if (sp.mid) it.mid = sp.mid; else delete it.mid;
+          placed++;
+        }
+        markDirty(); lookAtFloor(); L.cam.pitch = 0.9; renderInspector();
+        const T = (t, ...a) => (window.I18N?.t ? window.I18N.t(t, ...a) : t.replace(/\{(\d+)\}/g, (m, n) => a[n]));
+        window.PanelApp.toast([T('Imported {0} floor(s) and {1} room(s).', got.floors.length, got.rooms.length), placed ? T('Placed {0} light(s) by their names.', placed) : '', got.fromWalls ? T('The plan had no rooms, so each floor is one room around its walls.') : ''].filter(Boolean).join(' '));
+      } catch (e) { window.PanelApp.toast(e.message || 'Could not read that file', true); }
+      b.textContent = '⇪ Import Sweet Home 3D';
+    };
+    const wrap = document.createElement('span'); wrap.append(file, b);
+    return wrap;
   }
   function zoomToRoom(r) {
     const P = R.outline(r), c = R.centroid(P), f = R.floorById(L.data, r.floor);
