@@ -191,6 +191,16 @@ const call = async (p, method = 'GET', body) => {
   assert.strictEqual(pr.status, 415);
   await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`, { method: 'DELETE' });
   assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`)).status, 404);
+  // Floor plan pictures, one per floor
+  pr = await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/f1`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: jpg });
+  assert.strictEqual(pr.status, 200);
+  pr = await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/f1`);
+  assert.strictEqual(pr.headers.get('content-type'), 'image/png');
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/f2`)).status, 404, 'each floor has its own');
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/..%2Fx`)).status, 400);
+  await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/f1`, { method: 'DELETE' });
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/plan/f1`)).status, 404);
+  assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/layout/photo`)).status, 404, 'the house photo is separate');
 
   // Layout-wide shows over DDP
   const L3 = { items: [
@@ -213,6 +223,11 @@ const call = async (p, method = 'GET', body) => {
   assert.deepStrictEqual([...require('../sim/fake-wled').render(fakes[0].dev, Date.now()).subarray(0, 3)], [...fakes[0].dev.realtime.buf.subarray(0, 3)]);
   // Update while running, then mirror a master: the master is not streamed to
   assert.strictEqual((await call('show/update', 'POST', { effect: 'plasma', view: 'top' })).body.opts.effect, 'plasma');
+  // Indoor show views are accepted (and fall back to front for anything unknown)
+  assert.strictEqual((await call('show/update', 'POST', { view: 'around' })).body.opts.view, 'around');
+  assert.strictEqual((await call('show/update', 'POST', { view: 'floors' })).body.opts.view, 'floors');
+  assert.strictEqual((await call('show/update', 'POST', { view: 'sideways' })).body.opts.view, 'front');
+  assert.strictEqual((await call('show/update', 'POST', { view: 'top' })).body.opts.view, 'top');
   sh = await call('show/start', 'POST', { source: 'master', masterId: ids[0] });
   assert.deepStrictEqual(sh.body.targets.map(t => t.id).sort(), [ids[1], ids[2]].sort());
   await new Promise(r => setTimeout(r, 1200));

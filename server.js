@@ -589,26 +589,29 @@ async function api(req, res, parts) {
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
 
-  if (resource === 'layout' && id === 'photo') {
-    // House photo used as the layout backdrop. Stored next to config.json.
+  if (resource === 'layout' && (id === 'photo' || id === 'plan')) {
+    // Layout backdrops, stored next to config.json: the house photo, and one floor-plan picture per floor
+    // (layout/plan/<floor id>) for indoor layouts.
+    if (id === 'plan' && !/^[\w-]{1,40}$/.test(sub || '')) return send(res, 400, { error: 'Which floor?' });
+    const base = id === 'photo' ? 'house-photo' : 'floor-plan-' + sub;
     const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-    const existing = () => fs.readdirSync(store.DATA_DIR).find(f => /^house-photo\.(jpg|png|webp)$/.test(f));
+    const existing = () => fs.readdirSync(store.DATA_DIR).find(f => f.replace(/\.(jpg|png|webp)$/, '') === base && /\.(jpg|png|webp)$/.test(f));
     if (method === 'GET') {
       let f; try { f = existing(); } catch { f = null; }
-      if (!f) return send(res, 404, { error: 'no photo' });
+      if (!f) return send(res, 404, { error: id === 'photo' ? 'no photo' : 'no floor plan' });
       const ext = path.extname(f).slice(1);
       res.writeHead(200, { 'Content-Type': ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, 'Cache-Control': 'no-cache' });
       return fs.createReadStream(path.join(store.DATA_DIR, f)).pipe(res);
     }
     if (method === 'POST') {
       const type = String(req.headers['content-type'] || '').split(';')[0];
-      if (!PHOTO_TYPES[type]) return send(res, 415, { error: 'Use a JPG, PNG or WebP photo' });
+      if (!PHOTO_TYPES[type]) return send(res, 415, { error: 'Use a JPG, PNG or WebP picture' });
       const chunks = []; let size = 0, tooBig = false;
       for await (const c of req) { size += c.length; if (size > 20e6) { tooBig = true; break; } chunks.push(c); }
-      if (tooBig) return send(res, 413, { error: 'Photo is over 20 MB' });
+      if (tooBig) return send(res, 413, { error: 'Picture is over 20 MB' });
       fs.mkdirSync(store.DATA_DIR, { recursive: true });
       try { const old = existing(); if (old) fs.unlinkSync(path.join(store.DATA_DIR, old)); } catch { /* none */ }
-      fs.writeFileSync(path.join(store.DATA_DIR, 'house-photo.' + PHOTO_TYPES[type]), Buffer.concat(chunks));
+      fs.writeFileSync(path.join(store.DATA_DIR, base + '.' + PHOTO_TYPES[type]), Buffer.concat(chunks));
       return send(res, 200, { ok: true, bytes: size });
     }
     if (method === 'DELETE') {
