@@ -478,6 +478,7 @@ dialog.wide-dlg { width: min(560px, 94vw); max-height: 88vh; overflow-y: auto; }
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0,0,0,.35); color: var(--text); max-width: calc(100vw - 32px); }
 .pca-meter { width: 160px; height: 34px; }
 .pca-bar input[type=range] { width: 90px; }
+.pca-restart { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .warn-box { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #ffb347 18%, transparent); border-left: 3px solid #ffb347; font-size: 13px; }
 
 .reset-btn { width: 28px; height: 28px; font-size: 14px; flex: none; opacity: .55; }

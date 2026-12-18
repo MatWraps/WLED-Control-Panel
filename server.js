@@ -316,6 +316,9 @@ async function api(req, res, parts) {
       await autoBackup([dev.id], 'before-audio', `Before changing audio sync on ${dev.name}`);
       try { return send(res, 200, await audio.setRole(dev, role, port || audio.DEFAULT_PORT)); } catch (e) { return send(res, 502, { error: e.message }); }
     }
+    if (sub === 'restart' && method === 'POST') { // e.g. so a light that booted with sound sync Off opens its listener
+      try { const r = await audio.restart(dev); pcaudio.restarted(dev.id); return send(res, 200, r); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
     if (sub === 'listeners' && method === 'GET') { // sound source: which controllers take its sound
       try { return send(res, 200, await audio.listeners(dev, store.lights().filter(d => d.id !== dev.id))); } catch (e) { return send(res, 502, { error: e.message }); }
     }
@@ -751,6 +754,7 @@ function start(onListening) {
     if (process.env.WLED_PANEL_NO_SCAN === '1') scenes.syncWled().catch(() => {});
     backup.startDaily();
     updater.start();
+    pcaudio.restoreLeftover(); // lights left on "receive" by a panel that stopped mid-song get their own setting back
     musicAssistant.init({ show, mapper, beforeChange: ids => autoBackup(ids, 'before-audio', 'Before switching to Music Assistant audio') });
     startHass().catch(e => console.log('[home assistant] ' + e.message));
     if (process.env.WLED_PANEL_NO_SCAN !== '1') runScan().then(s => console.log(`Startup scan found ${s.found} WLED device(s).`));

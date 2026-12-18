@@ -495,6 +495,12 @@ const call = async (p, method = 'GET', body) => {
   udpIn.on('message', m => got.push(m));
   await new Promise(r => udpIn.bind(18990, '127.0.0.1', r));
   assert.strictEqual((await call('pcaudio/frame', 'POST', { raw: 1 })).status, 400, 'no frames before start');
+  // Each light's own sync mode, to be given back when the sound stops (issue #29)
+  await call(`devices/${ids[0]}/audio`, 'POST', { role: 'off' }); // has a mic
+  await call(`devices/${ids[1]}/audio`, 'POST', { role: 'send' });
+  await call(`devices/${ids[2]}/audio`, 'POST', { role: 'off' }); // no mic
+  fakes[0].dev.ar.listening = fakes[1].dev.ar.listening = true;
+  fakes[2].dev.ar.listening = false; // booted with sync Off: switching it to receive leaves it "unconnected"
   const pst = (await call('pcaudio/start', 'POST', { all: true, port: 18990, source: 'mic' })).body;
   assert.ok(pst.active && pst.results.every(r => r.ok), JSON.stringify(pst));
   assert.strictEqual(fakes[2].dev.ar.mode, 2, 'targets switched to receive');
@@ -503,8 +509,25 @@ const call = async (p, method = 'GET', body) => {
   await new Promise(r => setTimeout(r, 200));
   assert.ok(got.length >= 1 && got[0].length === 44 && got[0].readFloatLE(12) === 150, 'controller got an audio sync packet');
   assert.strictEqual((await call('pcaudio')).body.receiving, true);
+  assert.deepStrictEqual(Object.keys(require('../lib/store').get().audioPrev).sort(), ids.slice(0, 3).sort(), 'own sync modes remembered');
+  await new Promise(r => setTimeout(r, 2300));
+  let pstat = (await call('pcaudio')).body;
+  assert.deepStrictEqual(pstat.needRestart.map(d => d.id), [ids[2]], 'the light that booted with sync Off needs a restart: ' + JSON.stringify(pstat.needRestart));
+  assert.strictEqual((await call(`devices/${ids[2]}/restart`, 'POST')).status, 200);
+  assert.strictEqual(fakes[2].dev.ar.listening, true, 'restarted in receive: listener open');
+  assert.strictEqual((await call('pcaudio')).body.needRestart.length, 0);
   await call('pcaudio/stop', 'POST', {});
   assert.strictEqual((await call('pcaudio')).body.active, false);
+  await pca.idle();
+  assert.strictEqual(fakes[0].dev.ar.mode, 1, 'light with a mic that was Off goes back to Send (keeps its mic, listener stays open)');
+  assert.strictEqual(fakes[1].dev.ar.mode, 1, 'Send stays Send');
+  assert.strictEqual(fakes[2].dev.ar.mode, 2, 'light without a mic that was Off stays on receive');
+  assert.ok(fakes.every(f => f.dev.ar.port === 11988), 'own port back');
+  assert.deepStrictEqual(require('../lib/store').get().audioPrev, {}, 'nothing left to restore');
+  const audioMod = require('../lib/audio');
+  assert.strictEqual(audioMod.restoreMode({ mode: 0, hasMic: true }, { othersListen: true }), 0, 'no Send where others listen');
+  assert.strictEqual(audioMod.restoreMode({ mode: 2 }), 2);
+  assert.strictEqual(audioMod.restoreMode({ mode: 0, hasMic: null }), 0);
 
   // DDP mode: the panel draws a ♪ effect from the sound and streams it; no audio sync packets go out
   got.length = 0;
