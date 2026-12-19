@@ -1,12 +1,12 @@
 {
   "name": "wled-panel",
-  "version": "2.15.0",
+  "version": "2.15.1",
   "description": "All-in-one control panel for WLED controllers: discovery, colors, effects, segments, groups and holiday palettes.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "sim": "node sim/fake-wled.js",
-    "test": "node test/smoke.js && node test/netguard.js && node test/units.js && node test/rooms.js && node test/sh3d.js"
+    "test": "node test/smoke.js && node test/netguard.js && node test/units.js && node test/rooms.js && node test/sh3d.js && node test/updater.js"
   },
   "engines": { "node": ">=18" },
   "license": "MIT",
