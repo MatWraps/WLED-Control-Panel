@@ -39,7 +39,7 @@
     const k = s.install.kind, v = s.latest?.version;
     if (s.install.canApply) {
       const why = {
-        windows: 'The panel downloads the installer, checks it, and runs it. Windows asks for permission on the computer that runs the panel: click Yes there. The panel stops for about a minute and comes back by itself.',
+        windows: 'The panel downloads the installer, checks it, and runs it. Windows asks for permission on the computer that runs the panel: click Yes there (on an account that is not an administrator, an administrator types their password). If no box pops up, look for a flashing shield icon on the taskbar. The panel stops for about a minute and comes back by itself.',
         mac: 'The panel downloads the new version, checks it, swaps it in for the old one, and starts again. It is gone for about half a minute.',
         linux: s.install.service ? 'The panel downloads the new version, checks it, swaps it in, and its background service starts it again within a few seconds.' : 'The panel downloads the new version, checks it, swaps it in, and starts again.',
       }[k] || '';
@@ -68,7 +68,10 @@
     if (j.state === 'downloading') return `Downloading${v}… ${j.progress ? j.progress + '%' : ''}`;
     if (j.state === 'verifying') return 'Checking the download…';
     if (j.state === 'installing') return `Installing${v}…`;
-    if (j.state === 'restarting') return st?.install.kind === 'windows' ? 'The installer is running. If Windows asks for permission on the panel computer, click Yes. This page reloads when the panel is back.' : 'Restarting into the new version. This page reloads when it is back…';
+    if (j.state === 'restarting' && st?.install.kind === 'windows') return j.slow
+      ? 'Still waiting for Windows. On the panel computer, look for a flashing shield icon on the taskbar and click it, then click Yes. If you cannot find it, download the installer below and run it yourself.'
+      : 'The installer is running. If Windows asks for permission on the panel computer, click Yes. This page reloads when the panel is back.';
+    if (j.state === 'restarting') return 'Restarting into the new version. This page reloads when it is back…';
     if (j.state === 'error') return `The update did not finish: ${j.error}`;
     return '';
   }
@@ -90,6 +93,9 @@
     const line = jobLine(s.job);
     if (line) kids.push(el('p', { class: 'upd-job' + (s.job.state === 'error' ? ' warn' : '') }, line));
     if (s.job.state === 'downloading' && s.job.progress) kids.push(el('div', { class: 'upd-bar' }, el('i', { style: `width:${s.job.progress}%` })));
+    if (s.job.download && (s.job.state === 'error' || s.job.slow)) {
+      kids.push(el('p', {}, link(s.job.download, `Download the ${s.job.version || 'new'} installer`), el('span', { class: 'hint' }, ' Run it on the panel computer. Your settings, layout and backups stay as they are.')));
+    }
 
     const auto = el('input', { type: 'checkbox' }); auto.checked = s.autoCheck;
     auto.onchange = async () => { st = await call('', { method: 'PUT', body: { autoCheck: auto.checked } }).catch(e => (toast(e.message, true), st)); };
@@ -128,7 +134,7 @@
       } catch { // the panel is restarting
         if (st) { st.job = { state: 'restarting', version: st.job.version }; render(); }
       }
-      if (Date.now() - started > 6 * 60e3) {
+      if (Date.now() - started > 6 * 60e3 && st?.job.state !== 'error') {
         clearInterval(polling);
         if (st) { st.job = { state: 'error', error: 'The panel has not come back yet. Open it again from its icon, or check its log.' }; render(); }
       }
