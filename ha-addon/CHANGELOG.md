@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.0
+
+- Runs WLED Control Panel 2.17.0. See the release notes on GitHub.
+
 ## 2.16.0
 
 - Runs WLED Control Panel 2.16.0. See the release notes on GitHub.
