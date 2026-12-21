@@ -345,6 +345,7 @@ async function api(req, res, parts) {
       if (id === 'update' && method === 'POST') return send(res, 200, await show.update(await readBody(req)));
       if (id === 'stop' && method === 'POST') return send(res, 200, show.stop());
       if (id === 'retry' && method === 'POST') { const r = results.named(await show.retry((await readBody(req)).ids || [])); return send(res, 200, { ...show.status(), results: r }); }
+      if (id === 'lights' && method === 'POST') { const st = await show.setLights((await readBody(req)).skip); return send(res, 200, st.results ? { ...st, results: results.named(st.results) } : st); }
       if (id === 'resync' && method === 'POST') { await show.syncTimebase(); return send(res, 200, show.status()); }
       if (id === 'playlist' && method === 'POST') {
         const { playlistId } = await readBody(req);

@@ -236,6 +236,26 @@ const call = async (p, method = 'GET', body) => {
   assert.strictEqual((await call('show')).body.running, false);
   assert.strictEqual((await call('show/start', 'POST', { source: 'master' })).status, 400);
 
+  // "Which lights" (#36): controllers left out of every Big show unless a scene names its own lights
+  assert.deepStrictEqual((await call('show')).body.leftOut, []);
+  let lt = await call('show/lights', 'POST', { skip: [ids[2], 'not-a-controller'] });
+  assert.deepStrictEqual(lt.body.leftOut, [ids[2]], 'unknown ids are dropped');
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', mode: 'stream' });
+  assert.deepStrictEqual(sh.body.targets.map(t => t.id).sort(), [ids[0], ids[1]].sort(), 'left-out controller is not streamed to');
+  lt = await call('show/lights', 'POST', { skip: [ids[1], ids[2]] });
+  assert.deepStrictEqual(lt.body.targets.map(t => t.id), [ids[0]], 'a running show picks up the change');
+  assert.ok(lt.body.results.length === 1, 'restart reports results');
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', mode: 'stream', deviceIds: [ids[2]] });
+  assert.deepStrictEqual(sh.body.targets.map(t => t.id), [ids[2]], 'a show aimed at chosen lights still uses them');
+  await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep', mode: 'stream' });
+  lt = await call('show/lights', 'POST', { skip: ids });
+  assert.strictEqual(lt.body.running, false, 'unticking every light stops the show');
+  assert.ok(/Which lights/.test(lt.body.note));
+  const none = await call('show/start', 'POST', { source: 'builtin', effect: 'rainbow-sweep' });
+  assert.strictEqual(none.status, 400);
+  assert.ok(/Which lights/.test(none.body.error), none.body.error);
+  assert.deepStrictEqual((await call('show/lights', 'POST', { skip: [] })).body.leftOut, []);
+
   // v0.6: speed + intensity
   sh = await call('show/start', 'POST', { source: 'builtin', effect: 'sparkle', speed: 0.5, intensity: 0.9 });
   assert.strictEqual(sh.body.opts.intensity, 0.9);
@@ -703,6 +723,14 @@ const call = async (p, method = 'GET', body) => {
   const stopped = (await call('show/stop', 'POST', {})).body;
   assert.ok(stopped.native, 'stopping a native show is reported as native');
   assert.strictEqual(fakes[0].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Fire 2012'), 'lights keep running the effect');
+  // Native shows skip left-out controllers too (#36)
+  await call('show/lights', 'POST', { skip: [ids[0]] });
+  sh = await call('show/start', 'POST', { source: 'builtin', effect: 'plasma', mode: 'native' });
+  assert.strictEqual(sh.body.run, 'native');
+  assert.deepStrictEqual(sh.body.native.map(n => n.id).sort(), [ids[1], ids[2]].sort(), 'native show leaves the unticked controller alone');
+  assert.strictEqual(fakes[0].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Fire 2012'), 'left-out controller untouched');
+  await call('show/stop', 'POST', {});
+  await call('show/lights', 'POST', { skip: [] });
   // Native names exist in WLED's effect list
   const NATIVE = require('../lib/show').NATIVE;
   for (const [k, n] of Object.entries(NATIVE)) assert.ok(n.fx.some(x => sim.EFFECTS.includes(x)), k + ' has a WLED effect');
