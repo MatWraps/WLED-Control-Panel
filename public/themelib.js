@@ -27,6 +27,7 @@
     }).finally(() => { loading = null; });
     return loading;
   }
+  const segFor = (t, look) => window.LookSeg.segFor(t, look);
   const bar = hex => `background:linear-gradient(90deg, ${hex.map((h, i) => `${h} ${(i / hex.length) * 100}%, ${h} ${((i + 1) / hex.length) * 100}%`).join(',')})`;
   const whenText = c => (c.inSeason ? (c.daysAway > 0 ? `In ${c.daysAway} days` : 'Now') : c.daysAway != null && c.daysAway <= 60 ? `In ${c.daysAway} days` : '');
 
@@ -43,15 +44,51 @@
 
   // targets: which lights a saved scene goes to (the controller/group the browser was opened from, or everything).
   let saveTargets = { all: true };
+  // Options in the category pop-up, kept per browser: preview before sending, and a direction for every look.
+  const PREF = { preview: localStorage.getItem('wledpanel.previewFirst') === '1', dir: localStorage.getItem('wledpanel.lookDir') || '' };
+  const pick = (C, k) => ({ id: k, ...C.looks[k], ...(PREF.dir ? { dir: PREF.dir } : {}) });
+  const PUCK_TIP = 'Made for permanent / soffit puck lights (works on any lights)';
+  function lookButton(t, C, k, onPick) {
+    const L = C.looks[k];
+    return el('button', { class: L.isNew ? 'new' : '', title: L.puckOnly ? PUCK_TIP : '', onclick: () => onPick(pick(C, k)) }, (L.puckOnly ? '🔘 ' : '') + L.name);
+  }
+  // Which controllers a preview draws: the ones the looks would go to.
+  function targetDevices() {
+    const A = window.PanelApp, all = A.lightDevices();
+    if (saveTargets.all) return all;
+    const ids = new Set(saveTargets.devices || []);
+    for (const g of saveTargets.groups || []) for (const m of A.S.groups.find(x => x.id === g)?.members || []) ids.add(m);
+    return all.filter(d => ids.has(d.id));
+  }
+  // Show it on My house (and as strips) first; "Send to lights" then does what tapping the look normally does.
+  async function preview({ segOf, title, onSend, sendLabel }) {
+    const devs = targetDevices();
+    if (!devs.length) return toast('Add a controller first', true);
+    const dialogs = [...document.querySelectorAll('dialog[open]')];
+    for (const d of dialogs) { d.dataset.keep = '1'; d.close(); }
+    const layoutOpen = !document.querySelector('#layoutView')?.classList.contains('hidden');
+    if (!layoutOpen) { try { await window.PanelLayout?.open(); } catch { /* no layout yet: the strips still show it */ } }
+    const back = () => {
+      if (!layoutOpen) window.PanelLayout?.close();
+      for (const d of dialogs) { delete d.dataset.keep; if (d.isConnected) d.showModal(); }
+    };
+    window.LookPreview.start({ devices: devs, segOf, title, sendLabel, onBack: back, onSend: () => { back(); onSend(); } });
+  }
+  const previewLook = (t, look, apply) => {
+    const seg = segFor(t, look);
+    return preview({ segOf: () => seg, title: () => `${t.name} · ${look.name}`, onSend: () => apply(t, look) });
+  };
+
   function themeCard(t, C, apply) {
-    let last = { id: t.looks[0], ...C.looks[t.looks[0]] }; // ☆ saves the look you tried last
+    let last = pick(C, t.looks[0]); // ☆ saves the look you tried last
     const icon = C.catById?.[t.cat]?.icon;
+    const onPick = look => { last = look; if (PREF.preview) previewLook(t, look, apply); else apply(t, look); };
     return el('div', { class: 'scene tl-card' },
-      el('div', { class: 'title' }, el('span', {}, t.name),
+      el('div', { class: 'title' }, el('span', {}, t.name, t.isNew ? el('span', { class: 'tl-new' }, 'New') : null),
         el('button', { class: 'sn-star', title: 'Save as a scene (the look you tried last), so it is one tap from Home and Schedules', onclick: () => window.PanelScenes?.saveTheme({ ...t, icon }, last, saveTargets) }, '☆')),
       el('div', { class: 'bar', style: bar(t.hex) }),
       el('div', { class: 'fx' },
-        ...t.looks.map(k => el('button', { onclick: () => { last = { id: k, ...C.looks[k] }; apply(t, last); } }, C.looks[k].name)),
+        ...t.looks.map(k => lookButton(t, C, k, onPick)),
         el('button', { class: 'tl-house', title: 'Run it across the whole house as one picture (Big show, uses your Layout)', onclick: () => wholeHouse(t) }, '🏠 Whole house')));
   }
 
@@ -69,8 +106,42 @@
     return el('div', { class: 'scene tl-card tl-own' },
       el('div', { class: 'title' }, el('span', {}, 'Your own team colors'), el('button', { class: 'sn-star', title: 'Save as a scene', onclick: () => window.PanelScenes?.saveTheme(make(), { id: C.byCat.nfl[0].looks[0], ...C.looks[C.byCat.nfl[0].looks[0]] }, saveTargets) }, '☆')),
       el('div', { class: 'tl-colors' }, inputs, name),
-      el('div', { class: 'fx' }, ...C.byCat.nfl[0].looks.map(k => el('button', { onclick: () => apply(make(), { id: k, ...C.looks[k] }) }, C.looks[k].name)),
+      el('div', { class: 'fx' }, ...C.byCat.nfl[0].looks.map(k => lookButton(null, C, k, look => (PREF.preview ? previewLook(make(), look, apply) : apply(make(), look)))),
         el('button', { class: 'tl-house', onclick: () => wholeHouse(make()) }, '🏠 Whole house')));
+  }
+
+  // Preview first + direction, at the top of a category.
+  function lookOptions() {
+    const chk = el('input', { type: 'checkbox', checked: PREF.preview, onchange: e => { PREF.preview = e.target.checked; localStorage.setItem('wledpanel.previewFirst', PREF.preview ? '1' : '0'); } });
+    const dir = el('select', { onchange: e => { PREF.dir = e.target.value; localStorage.setItem('wledpanel.lookDir', PREF.dir); } },
+      el('option', { value: '' }, "Each look's own direction"), el('option', { value: 'ltr' }, '→ Left to right'), el('option', { value: 'rtl' }, '← Right to left'), el('option', { value: 'out' }, '↔ From the middle out'));
+    dir.value = PREF.dir;
+    return el('div', { class: 'tl-opts' },
+      el('label', { class: 'chk', title: 'Tapping a look shows it on My house first. Nothing changes on your lights until you press Send to lights.' }, chk, ' 👁 Preview on my house first'),
+      el('label', { class: 'tl-dir', title: 'Which way moving looks run. Left to right means the way the lights are wired (or set up in Segments).' }, 'Direction ', dir));
+  }
+
+  // A ready-made night: one scene that changes look every few minutes, so a schedule can run it all evening.
+  function nightCard(n, C) {
+    const steps = n.steps.map(([tid, lid]) => ({ t: C.themes.find(x => x.id === tid), look: pick(C, lid) })).filter(s => s.t && s.look.name);
+    const hex = [...new Set(steps.flatMap(s => s.t.hex))].slice(0, 6);
+    const asSteps = () => steps.map(s => ({ name: `${s.t.name} · ${s.look.name}`, seg: segFor(s.t, s.look), dur: n.minutes * 60 }));
+    const saveAndPlay = async () => {
+      const s = await window.PanelScenes?.saveDraft({ name: n.name, icon: n.icon, colors: hex, targets: saveTargets, look: { kind: 'playlist', steps: asSteps(), loop: true, shuffle: false } });
+      if (s) await window.PanelScenes.activate(s);
+    };
+    const PREVIEW_STEP = 6; // seconds per look in the preview
+    return el('div', { class: 'scene tl-card tl-night' },
+      el('div', { class: 'title' }, el('span', {}, `🔁 ${n.name}`, el('span', { class: 'tl-new' }, 'New'))),
+      el('div', { class: 'bar', style: bar(hex) }),
+      el('p', { class: 'hint' }, `Changes look every ${n.minutes} minutes, all evening: ${steps.map(s => s.look.name).join(', ')}. Save it, then pick it in Schedules to run it every night.`),
+      el('div', { class: 'fx' },
+        el('button', { title: 'Each look plays for a few seconds', onclick: () => preview({
+          segOf: t => { const s = steps[Math.floor(t / PREVIEW_STEP) % steps.length]; return segFor(s.t, s.look); },
+          title: t => { const s = steps[Math.floor(t / PREVIEW_STEP) % steps.length]; return `${n.name}: ${s.t.name} · ${s.look.name}`; },
+          onSend: saveAndPlay, sendLabel: '☆ Save & play',
+        }) }, '👁 Preview'),
+        el('button', { class: 'tl-house', onclick: saveAndPlay }, '☆ Save & play')));
   }
 
   let pop;
@@ -81,7 +152,7 @@
     const fill = q => {
       const ql = (q || '').toLowerCase();
       const shown = list.filter(t => !ql || t.name.toLowerCase().includes(ql));
-      grid.replaceChildren(...shown.map(t => themeCard(t, C, apply)), ...(sports && !ql ? [ownColors(C, apply, catId)] : []));
+      grid.replaceChildren(...(ql ? [] : (C.nights || []).filter(n => n.cat === catId).map(n => nightCard(n, C))), ...shown.map(t => themeCard(t, C, apply)), ...(sports && !ql ? [ownColors(C, apply, catId)] : []));
       if (!shown.length) grid.append(el('p', { class: 'hint' }, 'No team by that name.'));
     };
     const search = sports ? el('input', { type: 'search', class: 'search', placeholder: `Find your ${cat.name} team`, oninput: e => fill(e.target.value) }) : null;
@@ -89,8 +160,8 @@
     pop = el('dialog', { class: 'wide-dlg tl-pop' },
       el('div', { class: 'map-head' }, el('h3', {}, `${cat.icon} ${cat.name}`), el('button', { class: 'btn ghost xs', onclick: () => pop.close() }, '✕')),
       el('p', { class: 'hint' }, (sports ? 'Tap a look to put the team colors on. 🏠 Whole house plays it across every prop in your Layout.' : 'Tap a look to try it. 🏠 Whole house plays the colors across every prop in your Layout as one picture.') + ' Like it? Press ☆ to keep it as a scene.'),
-      search, grid);
-    pop.addEventListener('close', () => pop.remove());
+      lookOptions(), search, grid);
+    pop.addEventListener('close', () => { if (!pop.dataset.keep) pop.remove(); });
     document.body.append(pop);
     fill('');
     pop.showModal();
@@ -138,13 +209,13 @@
     const dlg = el('dialog', { class: 'wide-dlg tl-pop tl-all' },
       el('div', { class: 'map-head' }, el('h3', {}, '🎨 Themes for everything'), el('button', { class: 'btn ghost xs', onclick: () => dlg.close() }, '✕')),
       el('p', { class: 'hint' }, 'Pick a category, then a look. It goes to all your controllers. Press ☆ on a theme to keep it as a scene.'), box);
-    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('close', () => { if (!dlg.dataset.keep) dlg.remove(); });
     document.body.append(dlg);
     dlg.showModal();
     await render(box, applyAll, { targets: { all: true } });
   }
   async function applyAll(t, look) {
-    const seg = { col: t.colors.slice(0, 3), fxName: look.fx, palName: look.pal || 'Colors Only', sx: look.sx, ix: look.ix };
+    const seg = segFor(t, look);
     try {
       const r = await fetch('api/bulk/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: 'all', state: { on: true, seg } }) });
       if (!r.ok) throw new Error((await r.json()).error || 'Failed');
@@ -168,5 +239,5 @@
     return map;
   }
 
-  window.PanelThemes = { setTargets: t => { saveTargets = t || { all: true }; }, render, openForAll, openCategory, catalog, fillSelect, segFor: (t, look) => ({ col: t.colors.slice(0, 3), fxName: look.fx, palName: look.pal || 'Colors Only', sx: look.sx, ix: look.ix }) };
+  window.PanelThemes = { setTargets: t => { saveTargets = t || { all: true }; }, render, openForAll, openCategory, catalog, fillSelect, segFor, preview };
 })();

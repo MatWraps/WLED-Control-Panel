@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const store = require('./lib/store');
 const wled = require('./lib/wled');
+const lookvariants = require('./lib/lookvariants');
 const { discover, localSubnets } = require('./lib/discovery');
 const holidays = require('./lib/holidays');
 const live = require('./lib/live');
@@ -132,7 +133,10 @@ async function applyToDevices(ids, state) {
     const dev = store.getDevice(id);
     if (!dev) return { id, ok: false, error: 'unknown device' };
     try {
-      const payload = await expandAllSegments(dev, await resolveNames(dev, state));
+      let payload = await expandAllSegments(dev, await resolveNames(dev, lookvariants.pickVariant(dev, state)));
+      const d = await lookvariants.applyDirection(dev, payload, () => wled.request(dev.ip, '/json/state'));
+      payload = d.state;
+      if (d.changed) store.save();
       const s = await wled.setState(dev.ip, payload);
       rememberSegments(dev, s); lastState.set(dev.id, s);
       dev.online = true;

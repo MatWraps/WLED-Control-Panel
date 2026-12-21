@@ -1493,6 +1493,65 @@ const call = async (p, method = 'GET', body) => {
     assert.strictEqual((await raw('/lang/pl.json')).status, 404);
   }
 
+  // 2.17: Holiday effects pack. Color order, puck versions per controller, direction relative to the segment's own
+  // reverse, ready-made nights (a playlist of looks of its own).
+  {
+    const themes = require('../lib/themes');
+    const north = themes.THEMES.find(t => t.id === 'xmas-northpole');
+    let seg = themes.segFor(north, themes.LOOKS.sleigh);
+    assert.deepStrictEqual(seg.col, [north.colors[1], [0, 0, 0], north.colors[0]], 'looks pick their own color order');
+    assert.strictEqual(seg.dir, 'ltr');
+    assert.ok(seg.puck && seg.puck.sx < seg.sx, 'puck version is slower');
+    assert.deepStrictEqual(themes.segFor(north, themes.LOOKS.sleigh, { dir: 'out' }).dir, 'out');
+    for (const t of themes.THEMES) for (const k of t.looks) assert.ok(themes.LOOKS[k], `${t.id} has look ${k}`);
+    const cat = (await call('suggestions/palettes')).body.catalog;
+    assert.strictEqual(cat.nights.length, 3);
+    assert.ok(cat.looks.bats.isNew && !cat.looks.chase.isNew);
+    assert.ok(cat.themes.find(t => t.id === 'halloween-ghostly').isNew);
+    assert.ok(cat.themes.find(t => t.id === 'newyear-midnight').looks.includes('countdown'));
+    assert.ok(cat.themes.find(t => t.cat === 'nfl').looks.includes('teammarch'), 'Game day looks for teams');
+
+    // Pucks get the puck version, other lights the main one.
+    await call(`devices/${ids[2]}`, 'PATCH', { ledStyle: { 0: 'puck' } });
+    await call('bulk/state', 'POST', { ids: [ids[1], ids[2]], state: { on: true, seg } });
+    assert.ok(fakes[1].dev.state.seg.every(x => x.fx === sim.EFFECTS.indexOf('Multi Comet') && x.sx === 150));
+    assert.ok(fakes[2].dev.state.seg.every(x => x.fx === sim.EFFECTS.indexOf('Meteor') && x.sx === 90));
+    await call(`devices/${ids[2]}`, 'PATCH', { ledStyle: { 0: null } });
+
+    // Direction: the strip is reversed in WLED because it's wired backwards. "Left to right" keeps that.
+    const s0 = () => fakes[1].dev.state.seg[0];
+    const go = async dir => call(`devices/${ids[1]}/state`, 'POST', { seg: { ...seg, dir } });
+    fakes[1].dev.state.seg.forEach(x => { x.rev = true; x.mi = false; });
+    await go('rtl'); assert.deepStrictEqual([s0().rev, s0().mi], [false, false]);
+    await go('out'); assert.deepStrictEqual([s0().rev, s0().mi], [false, true]);
+    await go('ltr'); assert.deepStrictEqual([s0().rev, s0().mi], [true, false], 'back to how it was set up');
+    await go('rtl'); assert.strictEqual(s0().rev, false);
+    // Someone flips it in the WLED app: that becomes the new setting.
+    fakes[1].dev.state.seg.forEach(x => { x.rev = true; x.mi = true; });
+    await go('ltr'); assert.deepStrictEqual([s0().rev, s0().mi], [true, true]);
+    fakes[1].dev.state.seg.forEach(x => { x.rev = false; x.mi = false; });
+    await go('ltr');
+
+    // A ready-made night: a scene playlist whose steps are looks of their own. Saving keeps dir and the puck version.
+    const halloween = themes.THEMES.find(t => t.id === 'halloween');
+    const steps = [['bats', 'Bats'], ['march', 'March']].map(([k, name]) => ({ name, seg: themes.segFor(halloween, themes.LOOKS[k]), dur: 300 }));
+    const night = (await call('scenes', 'POST', { name: 'Halloween night', targets: { devices: [ids[1]] }, look: { kind: 'playlist', steps, loop: true } })).body;
+    assert.strictEqual(night.look.steps.length, 2);
+    assert.strictEqual(night.look.steps[0].seg.dir, 'ltr');
+    assert.ok(night.look.steps[0].seg.puck.sx);
+    let r = await call(`scenes/${night.id}/activate`, 'POST', {});
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    let SN = (await call('scenes')).body;
+    assert.strictEqual(SN.playlist.current.name, 'Bats');
+    assert.strictEqual(fakes[1].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Chunchun'));
+    SN = (await call('scenes/skip', 'POST', {})).body;
+    assert.strictEqual(SN.playlist.current.name, 'March');
+    assert.strictEqual(fakes[1].dev.state.seg[0].fx, sim.EFFECTS.indexOf('Chase 3'));
+    assert.strictEqual(SN.playlist.current.scene, undefined);
+    await call('scenes/stop', 'POST', {});
+    await call(`scenes/${night.id}`, 'DELETE');
+  }
+
   console.log('ALL SMOKE TESTS PASSED');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

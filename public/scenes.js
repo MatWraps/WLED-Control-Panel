@@ -313,7 +313,8 @@
     const shuffle = el('input', { type: 'checkbox', checked: !!s.look.shuffle });
     const stepList = el('div', {});
     const renderSteps = () => stepList.replaceChildren(...steps.map((st, i) => el('div', { class: 'lrow pl-step' },
-      el('select', { onchange: e => { st.sceneId = e.target.value; } }, ...others.map(x => { const op = el('option', { value: x.id }, (x.icon || '') + ' ' + x.name); op.selected = x.id === st.sceneId; return op; })),
+      st.seg ? el('span', { class: 'pl-own', title: 'A look of its own (from a ready-made holiday night)' }, '✨ ' + st.name)
+        : el('select', { onchange: e => { st.sceneId = e.target.value; } }, ...others.map(x => { const op = el('option', { value: x.id }, (x.icon || '') + ' ' + x.name); op.selected = x.id === st.sceneId; return op; })),
       el('input', { class: 'num', type: 'number', min: 2, value: st.dur, title: 'Seconds', onchange: e => { st.dur = Math.max(2, Number(e.target.value) || 60); } }), 's',
       el('button', { type: 'button', class: 'btn ghost xs', onclick: () => { steps.splice(i, 1); renderSteps(); } }, '✕'))),
     others.length ? el('button', { type: 'button', class: 'btn ghost xs', onclick: () => { steps.push({ sceneId: others[0].id, dur: 120 }); renderSteps(); } }, '+ Add a scene') : el('p', { class: 'hint' }, 'Save a few other scenes first.'));
@@ -365,7 +366,10 @@
       let look;
       if (kind === 'look') {
         const L = fx.value === '__keep' ? { fx: [].concat(s.look.seg.fxName), pal: s.look.seg.palName } : C?.looks[fx.value] || { fx: ['Solid'] };
-        look = { kind, themeId: s.look.themeId, lookId: fx.value === '__keep' ? undefined : fx.value, seg: { col: colors.map(hexToRgb), fxName: L.fx, palName: L.pal || 'Colors Only', sx: Number(sx.value), ix: Number(ix.value) } };
+        const keep = fx.value === '__keep', rgb = colors.map(hexToRgb);
+        // A theme look keeps its color order, direction and puck version (public/lookseg.js); edited speed/intensity win.
+        const base = keep ? { ...s.look.seg, col: rgb } : window.LookSeg.segFor({ colors: rgb }, L);
+        look = { kind, themeId: s.look.themeId, lookId: keep ? undefined : fx.value, seg: { ...base, fxName: L.fx, palName: L.pal || 'Colors Only', sx: Number(sx.value), ix: Number(ix.value) } };
       } else if (kind === 'show') look = { kind, opts: showOpts() };
       else if (kind === 'snapshot') { if (!Object.keys(s.look.states || {}).length) return toast('Press "Save what\'s on now" first', true); look = { kind, states: s.look.states }; }
       else if (kind === 'wledPreset') look = psBy ? { kind, ps: s.look.ps, psBy } : { kind, ps: Number(ps.value) };

@@ -828,7 +828,7 @@ setInterval(async () => {
 }, 8000);
 
 // ---------- Live preview ----------
-const Live = { es: null, key: '', frames: new Map() }; // frames: id -> { rgb: Uint8Array, at }
+const Live = { es: null, key: '', frames: new Map(), preview: false }; // frames: id -> { rgb: Uint8Array, at }; preview: a look preview draws them (lookpreview.js)
 function liveWatch(ids) {
   const key = [...new Set(ids)].sort().join(',');
   if (key === Live.key) return;
@@ -837,6 +837,7 @@ function liveWatch(ids) {
   if (!key) return;
   Live.es = new EventSource('api/live?ids=' + encodeURIComponent(key));
   Live.es.onmessage = e => {
+    if (Live.preview) return; // a look preview is drawing the frames
     const m = JSON.parse(e.data);
     if (m.offline || m.held) return Live.frames.delete(m.id); // held: another app is streaming, preview paused
     const bin = atob(m.rgb);
