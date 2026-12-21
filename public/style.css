@@ -648,6 +648,11 @@ label.pop-item { flex-direction: row; align-items: center; gap: 8px; color: inhe
 .lfold[open] > summary::before { transform: rotate(90deg); }
 .lfold > :not(summary) { margin-left: 12px; margin-right: 12px; }
 .lfold[open] { padding-bottom: 6px; }
+.show-lights { margin: 4px 0 10px; }
+.show-lights > summary { font-size: 13px; }
+.show-lights > summary .hint { font-weight: 400; margin: 0; }
+.show-lights .chk.block { color: #dfe3ec; margin: 4px 0; }
+#showLightsList { max-height: 180px; overflow-y: auto; }
 .lsteps { margin: 6px 12px 8px 30px; padding: 0; font-size: 13px; color: #c9cfdb; }
 .lsteps li { margin: 5px 0; }
 .lback { margin: 2px 0 4px; }

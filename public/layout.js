@@ -1492,8 +1492,36 @@
     if (!r.ok) throw new Error(j.error || 'Show error');
     return j;
   }
+  // "Which lights" (issue #36): controllers every Big show leaves alone unless a scene picks its own lights.
+  // Saved on the panel (not this device), so schedules and other screens follow it too.
+  function renderLights(st) {
+    const skip = new Set(st.leftOut || []), devs = devices();
+    const on = devs.filter(d => !skip.has(d.id)).length;
+    $('#showLightsSum').textContent = !devs.length ? '' : on === devs.length ? 'All lights' : `${on} of ${devs.length} lights`;
+    const list = $('#showLightsList');
+    if (list.contains(document.activeElement)) return; // don't redraw under a click
+    const key = devs.map(d => d.id + (skip.has(d.id) ? '-' : '+') + d.name).join('|');
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.replaceChildren(...devs.map(d => {
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !skip.has(d.id); c.dataset.id = d.id;
+      c.addEventListener('change', saveLights);
+      const lab = document.createElement('label'); lab.className = 'chk block'; lab.append(c, ' ' + d.name);
+      return lab;
+    }));
+  }
+  async function saveLights() {
+    const skip = [...document.querySelectorAll('#showLightsList input')].filter(c => !c.checked).map(c => c.dataset.id);
+    try {
+      const st = await showCall('/lights', { skip });
+      $('#showLightsList').dataset.key = ''; renderShowStatus(st);
+      if (st.note) window.PanelApp.toast(st.note, true);
+      else if (st.results) window.PanelResults?.showStarted(st);
+    } catch (e) { window.PanelApp.toast(e.message, true); }
+  }
   function renderShowStatus(st) {
     SH.status = st;
+    renderLights(st);
     const nat = st.running && st.run === 'native';
     $('#showState').textContent = !st.running ? 'Stopped' : nat ? '⚡ Native' : '📡 Streaming';
     $('#showState').className = 'badge' + (st.running ? ' on' : '');
