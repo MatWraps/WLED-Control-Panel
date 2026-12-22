@@ -2,7 +2,16 @@
 
 ## 2.17.0
 
-- Runs WLED Control Panel 2.17.0. See the release notes on GitHub.
+A free holiday effects pack: new looks for Christmas, New Year's Eve, Halloween and more, made to work on permanent / soffit puck lights.
+
+### What changed
+- **New looks** for the color choices you already have, each marked **New** in Themes. Christmas: Fairy lights, Santa's sleigh, Stacking presents, Old blinker string, The Grinch sneaks by, Jingle bells, Ornaments, Snowball fight, Gift wrap. New Year's Eve: Countdown bar, Camera flashes, Champagne bubbles, Rocket launch, Ball drop, Midnight strike, plus Confetti and Party pulse. Halloween: Bats, Ghosts drifting, Bubbling cauldron, Trick-or-treat march, The watcher, Creeping fog, Pumpkin patch, Haunted windows.
+- **Two new Halloween color choices:** Ghostly and Toxic slime.
+- **More for other holidays:** new looks for Valentine's Day, St. Patrick's Day, Easter, 4th of July, Thanksgiving and Hanukkah, and Game day looks for every sports team.
+- **Made for puck lights.** Set a controller's LED style to "Permanent / soffit" (Device tab) and each look uses a version made for lights a foot apart: slower, bulb by bulb, short comet tails. Looks marked 🔘 are made for pucks.
+- **Direction.** Pick which way moving looks run: left to right, right to left, or from the middle out. A strip you reversed in WLED because it's wired backwards stays right.
+- **Ready-made nights.** Christmas night, New Year's Eve night and Halloween night change look every 5 minutes. Press **Save & play**, then pick it in Schedules to run it every evening.
+- **Preview on my house first.** Tick it in a Themes category and a look plays on My house (and as strips of your own lights) before anything is sent. Press **Send to lights** when you like it.
 
 ## 2.16.0
 

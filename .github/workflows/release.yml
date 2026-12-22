@@ -65,7 +65,16 @@ jobs:
           CUR=$(sed -n 's/^version: "\(.*\)"/\1/p' ha-addon/config.yaml)
           if [ "$CUR" != "$VERSION" ]; then
             sed -i "s/^version: \".*\"/version: \"$VERSION\"/" ha-addon/config.yaml
-            printf '# Changelog\n\n## %s\n\n- Runs WLED Control Panel %s. See the release notes on GitHub.\n\n' "$VERSION" "$VERSION" > /tmp/cl
+            # Home Assistant's update dialog shows this file, so put the real notes in it (#39).
+            NOTES=".github/release-notes/v$VERSION.md"
+            {
+              printf '# Changelog\n\n## %s\n\n' "$VERSION"
+              if [ -f "$NOTES" ]; then
+                awk '/^## (How to update|Downloads)/{exit} {sub(/^## /,"### "); print}' "$NOTES"
+              else
+                printf -- '- Runs WLED Control Panel %s. See the release notes on GitHub.\n\n' "$VERSION"
+              fi
+            } > /tmp/cl
             tail -n +3 ha-addon/CHANGELOG.md >> /tmp/cl && mv /tmp/cl ha-addon/CHANGELOG.md
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
