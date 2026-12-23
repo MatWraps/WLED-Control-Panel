@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.17.1
+
+Two fixes for lights with their own microphone when Music Assistant or this computer's sound plays ([#29](https://github.com/MatWraps/WLED-Control-Panel/issues/29)). Thanks to @uefigs139 for testing on a real light and finding both.
+
+### What changed
+- **PDM microphones are recognized.** A light with a PDM mic whose sound sync was Off now goes back to **Send** when the music stops, like other lights with a mic. It also shows "has mic" in the panel.
+- **The "needs a restart" warning works.** The panel was looking for WLED's message in the wrong place, so the warning never showed. It now appears if a light still isn't connected 20 seconds after the sound starts, since WLED often connects by itself before that. If the light connects later, the warning goes away.
+
 ## 2.17.0
 
 A free holiday effects pack: new looks for Christmas, New Year's Eve, Halloween and more, made to work on permanent / soffit puck lights.
