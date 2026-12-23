@@ -126,7 +126,7 @@
     if (!silent) toast('PC audio stopped');
   }
 
-  // Lights that booted with sound sync Off can't hear the panel until they restart (WLED opens the listener at boot).
+  // Lights whose sound sync still isn't connected 20 s after the start: a restart usually opens it.
   function showNeedRestart(bar, list) {
     let box = bar.querySelector('.pca-restart');
     const key = (list || []).map(d => d.id).join(',');
