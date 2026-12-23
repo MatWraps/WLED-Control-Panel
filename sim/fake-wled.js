@@ -121,14 +121,19 @@ function arInfo(dev) {
   const ar = dev.ar;
   let source;
   if (!ar.enabled) source = null;
-  else if ((ar.mode & 2) && !ar.listening) source = ['UDP sound sync', ' - receive mode (unconnected)']; // booted with sync Off
+  else if ((ar.mode & 2) && !ar.listening) source = ['UDP sound sync', ' - no connection'];
   else if (ar.mode & 2) {
     const sender = ALL.some(d => d !== dev && d.ar.enabled && (d.ar.mode & 1) && d.ar.port === ar.port);
     source = ['UDP sound sync', sender ? ' - receiving' : ' - idle'];
-  } else if (ar.mic) source = ['I2S digital', ` - peak ${Math.round(40 + 30 * level(Date.now()))}%`];
+  } else if (ar.mic) source = [ar.pdm ? 'PDM digital' : 'I2S digital', ` - peak ${Math.round(40 + 30 * level(Date.now()))}%`];
   else source = ['not initialized', ' - check pin settings'];
   const u = { AudioReactive: ['<button>'] };
   if (source) u['Audio Source'] = source;
+  // Same words as WLED 16.0.1 (usermods/audioreactive addToJsonInfo)
+  if (ar.enabled) {
+    u['UDP Sound Sync'] = [ar.mode & 1 ? 'send mode' : ar.mode & 2 ? 'receive mode' : 'off'];
+    if (ar.mode && !ar.listening) u['UDP Sound Sync'].push(' <i>(unconnected)</i>');
+  }
   return u;
 }
 // Fake music: a 120 BPM kick plus slower swells, 0..1.

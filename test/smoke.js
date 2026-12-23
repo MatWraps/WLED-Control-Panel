@@ -534,8 +534,10 @@ const call = async (p, method = 'GET', body) => {
   await call(`devices/${ids[0]}/audio`, 'POST', { role: 'off' }); // has a mic
   await call(`devices/${ids[1]}/audio`, 'POST', { role: 'send' });
   await call(`devices/${ids[2]}/audio`, 'POST', { role: 'off' }); // no mic
-  fakes[0].dev.ar.listening = fakes[1].dev.ar.listening = true;
-  fakes[2].dev.ar.listening = false; // booted with sync Off: switching it to receive leaves it "unconnected"
+  fakes[0].dev.ar.pdm = true; // a PDM mic counts as a mic too
+  fakes[0].dev.ar.listening = true;
+  fakes[1].dev.ar.listening = fakes[2].dev.ar.listening = false; // their sync listener didn't open: "unconnected"
+  process.env.WLED_AUDIO_CHECK_MS = '1000'; // 20 s in real use
   const pst = (await call('pcaudio/start', 'POST', { all: true, port: 18990, source: 'mic' })).body;
   assert.ok(pst.active && pst.results.every(r => r.ok), JSON.stringify(pst));
   assert.strictEqual(fakes[2].dev.ar.mode, 2, 'targets switched to receive');
@@ -545,9 +547,14 @@ const call = async (p, method = 'GET', body) => {
   assert.ok(got.length >= 1 && got[0].length === 44 && got[0].readFloatLE(12) === 150, 'controller got an audio sync packet');
   assert.strictEqual((await call('pcaudio')).body.receiving, true);
   assert.deepStrictEqual(Object.keys(require('../lib/store').get().audioPrev).sort(), ids.slice(0, 3).sort(), 'own sync modes remembered');
-  await new Promise(r => setTimeout(r, 2300));
+  assert.strictEqual((await call('pcaudio')).body.needRestart.length, 0, 'no restart warning before the wait is over');
+  await new Promise(r => setTimeout(r, 1300));
   let pstat = (await call('pcaudio')).body;
-  assert.deepStrictEqual(pstat.needRestart.map(d => d.id), [ids[2]], 'the light that booted with sync Off needs a restart: ' + JSON.stringify(pstat.needRestart));
+  assert.deepStrictEqual(pstat.needRestart.map(d => d.id).sort(), [ids[1], ids[2]].sort(), 'lights that stay unconnected need a restart: ' + JSON.stringify(pstat.needRestart));
+  fakes[1].dev.ar.listening = true; // WLED's own retry worked
+  await new Promise(r => setTimeout(r, 1300));
+  pstat = (await call('pcaudio')).body;
+  assert.deepStrictEqual(pstat.needRestart.map(d => d.id), [ids[2]], 'a light that connects by itself leaves the list: ' + JSON.stringify(pstat.needRestart));
   assert.strictEqual((await call(`devices/${ids[2]}/restart`, 'POST')).status, 200);
   assert.strictEqual(fakes[2].dev.ar.listening, true, 'restarted in receive: listener open');
   assert.strictEqual((await call('pcaudio')).body.needRestart.length, 0);
