@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.2
+
+A small fix for controllers updated to [WLED 16.1](https://github.com/wled/WLED/releases/tag/v16.1.0).
+
+### What changed
+- **Deleting pictures works on WLED 16.1.** WLED 16.1 added protection against websites sending commands to your lights, and it also refused the panel when it deleted a picture or GIF saved on a matrix controller. The panel now identifies itself the way WLED expects. This also fixes the automatic clean-up of older copies of a picture, which could slowly fill the controller's storage.
+
+Older WLED versions work as before.
+
 ## 2.17.1
 
 Two fixes for lights with their own microphone when Music Assistant or this computer's sound plays ([#29](https://github.com/MatWraps/WLED-Control-Panel/issues/29)). Thanks to @uefigs139 for testing on a real light and finding both.
