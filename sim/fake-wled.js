@@ -371,6 +371,8 @@ function start(i, port, opts = {}) {
     if (url === '/edit' && req.method === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams;
       if (q.get('func') === 'list' || q.has('list')) return json([{ name: 'cfg.json', type: 'file', size: 2100 }, { name: 'presets.json', type: 'file', size: 300 }, ...Object.entries(dev.files).map(([n, f]) => ({ name: n, type: 'file', size: f.length }))]);
+      // WLED 16.1+ (isTrustedSource with requireEvidence): a delete needs an Origin or Referer from the local network
+      if (q.get('func') === 'delete' && !/^http:\/\/(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost|[^/]+\.local\b)/.test(req.headers.origin || req.headers.referer || '')) { res.writeHead(403); return res.end('Cross-site request blocked.'); }
       if (q.get('func') === 'delete') { const n = String(q.get('path') || '').replace(/^\//, ''); if (!dev.files[n]) { res.writeHead(404); return res.end('Not found'); } delete dev.files[n]; res.writeHead(200); return res.end('File deleted'); }
     }
     if (url === '/json') return json({ state: dev.state, info: info(), effects: EFFECTS, palettes: PALETTES });
